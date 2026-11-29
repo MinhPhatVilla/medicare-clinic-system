@@ -64,22 +64,22 @@ before(async () => {
     'PATIENT',
   ]) {
     actors[role] = await save(User, {
-      email: `${role.toLowerCase()}.t5@test.invalid`,
+      email: `${role.toLowerCase()}.sec@test.invalid`,
       role,
-      fullName: `T5 ${role}`,
+      fullName: `Sec ${role}`,
       password: passwordHash,
     });
   }
   actors.DOCTOR2 = await save(User, {
-    email: 'doctor2.t5@test.invalid',
+    email: 'doctor2.sec@test.invalid',
     role: 'DOCTOR',
-    fullName: 'T5 DOCTOR 2',
+    fullName: 'Sec DOCTOR 2',
     password: passwordHash,
   });
   actors.PATIENT2 = await save(User, {
-    email: 'patient2.t5@test.invalid',
+    email: 'patient2.sec@test.invalid',
     role: 'PATIENT',
-    fullName: 'T5 PATIENT 2',
+    fullName: 'Sec PATIENT 2',
     password: passwordHash,
   });
 
@@ -88,25 +88,25 @@ before(async () => {
     specialty: 'Đa khoa',
     consultationFee: 300000,
     roomNumber: 'P501',
-    license: 'CCHN-T5-01',
+    license: 'CCHN-SEC-01',
   });
   doctor2 = await save(Doctor, {
     userId: actors.DOCTOR2.id,
     specialty: 'Tim mạch',
     consultationFee: 500000,
     roomNumber: 'P502',
-    license: 'CCHN-T5-02',
+    license: 'CCHN-SEC-02',
   });
   patient1 = await save(Patient, {
     userId: actors.PATIENT.id,
     patientCode: code('BN'),
-    fullName: 'Benh Nhan T5 1',
+    fullName: 'Benh Nhan Sec 1',
     phone: '0905111001',
   });
   patient2 = await save(Patient, {
     userId: actors.PATIENT2.id,
     patientCode: code('BN'),
-    fullName: 'Benh Nhan T5 2',
+    fullName: 'Benh Nhan Sec 2',
     phone: '0905111002',
   });
 
@@ -143,7 +143,7 @@ async function createInProgressVisit(doctor = doctor1, patient = patient1) {
   return { appt, exam };
 }
 
-test('T5-API-01 (GAP-01): GET /service-orders/examination/:examId blocks PHARMACIST, TECHNICIAN, other PATIENT & other DOCTOR (403)', async () => {
+test('GET /service-orders/examination/:examId blocks PHARMACIST, TECHNICIAN, other PATIENT & other DOCTOR (403)', async () => {
   const { exam } = await createInProgressVisit(doctor1, patient1);
 
   for (const deniedActor of [
@@ -169,7 +169,7 @@ test('T5-API-01 (GAP-01): GET /service-orders/examination/:examId blocks PHARMAC
   }
 });
 
-test('T5-API-02 (GAP-02): PATCH /service-orders/:id/status prevents RECEPTIONIST/CASHIER forging or cancelling and prevents TECHNICIAN cancelling', async () => {
+test('PATCH /service-orders/:id/status prevents RECEPTIONIST/CASHIER forging or cancelling and prevents TECHNICIAN cancelling', async () => {
   const { exam } = await createInProgressVisit(doctor1, patient1);
   const created = await ok(
     '/service-orders',
@@ -178,8 +178,8 @@ test('T5-API-02 (GAP-02): PATCH /service-orders/:id/status prevents RECEPTIONIST
     {
       examinationId: exam.id,
       services: [
-        { serviceName: 'Xét nghiệm máu T5-02A', serviceType: 'LAB_TEST', fee: 150000 },
-        { serviceName: 'Siêu âm T5-02B', serviceType: 'IMAGING', fee: 250000 },
+        { serviceName: 'Xét nghiệm máu SEC-02A', serviceType: 'LAB_TEST', fee: 150000 },
+        { serviceName: 'Siêu âm SEC-02B', serviceType: 'IMAGING', fee: 250000 },
       ],
     },
     201,
@@ -241,17 +241,17 @@ test('T5-API-02 (GAP-02): PATCH /service-orders/:id/status prevents RECEPTIONIST
   assert.equal(inProgress.status, 'IN_PROGRESS');
 });
 
-test('T5-API-03 (GAP-03): POST /service-orders enforces DB catalog price when serviceId provided and validates decimal/max bounds (422)', async () => {
+test('POST /service-orders enforces DB catalog price when serviceId provided and validates decimal/max bounds (422)', async () => {
   const activeSvc = await save(MedicalService, {
     code: code('SVC'),
-    name: 'Sinh hóa máu T5',
+    name: 'Sinh hóa máu SEC',
     serviceType: 'LAB_TEST',
     price: 210000,
     isActive: true,
   });
   const inactiveSvc = await save(MedicalService, {
     code: code('SVCOFF'),
-    name: 'Dịch vụ ngưng T5',
+    name: 'Dịch vụ ngưng SEC',
     serviceType: 'LAB_TEST',
     price: 90000,
     isActive: false,
@@ -309,10 +309,10 @@ test('T5-API-03 (GAP-03): POST /service-orders enforces DB catalog price when se
   }
 });
 
-test('T5-API-04 (GAP-03): POST /prescriptions enforces catalog unitPrice, blocks 1.005/overflow (422) & never bricks payInvoice', async () => {
+test('POST /prescriptions enforces catalog unitPrice, blocks 1.005/overflow (422) & never bricks payInvoice', async () => {
   const activeMed = await save(Medicine, {
     code: code('MED'),
-    name: 'Amoxicillin T5',
+    name: 'Amoxicillin SEC',
     activeIngredient: 'Amoxicillin',
     unit: 'Viên',
     unitPrice: 3000,
@@ -320,7 +320,7 @@ test('T5-API-04 (GAP-03): POST /prescriptions enforces catalog unitPrice, blocks
   });
   const inactiveMed = await save(Medicine, {
     code: code('MEDOFF'),
-    name: 'Thuốc ngưng T5',
+    name: 'Thuốc ngưng SEC',
     activeIngredient: 'Test',
     unit: 'Viên',
     unitPrice: 5000,
@@ -418,7 +418,7 @@ test('T5-API-04 (GAP-03): POST /prescriptions enforces catalog unitPrice, blocks
   assert.equal(paid.invoice.status, 'PAID');
 });
 
-test('T5-API-05 (GAP-04): Advisory lock prevents concurrent duplicate Patients on POST /patients and POST /reception/walk-in; inactive patientId returns 404', async () => {
+test('Advisory lock prevents concurrent duplicate Patients on POST /patients and POST /reception/walk-in; inactive patientId returns 404', async () => {
   const phoneA = `093${Math.floor(1000000 + Math.random() * 8999999)}`;
   const results = await Promise.all(
     Array.from({ length: 4 }, (_, idx) =>
@@ -467,8 +467,8 @@ test('T5-API-05 (GAP-04): Advisory lock prevents concurrent duplicate Patients o
   assert.equal(walkInInactive.status, 404);
 });
 
-test('T5-API-06 (GAP-05): tokenVersion revokes old accessTokens immediately on logout and change-password', async () => {
-  const patEmail = `t5.tokver.${randomUUID().slice(0, 6)}@test.invalid`;
+test('tokenVersion revokes old accessTokens immediately on logout and change-password', async () => {
+  const patEmail = `sec.tokver.${randomUUID().slice(0, 6)}@test.invalid`;
   const reg = await ok(
     '/auth/register',
     null,
@@ -515,7 +515,7 @@ test('T5-API-06 (GAP-05): tokenVersion revokes old accessTokens immediately on l
   assert.equal((await rawRequest('/auth/profile', login3.tokens.accessToken)).status, 200);
 });
 
-test('T5-API-07 (GAP-06): Appointments block past-date booking/reschedule, cross-doctor reschedule & unavailable doctor reschedule', async () => {
+test('Appointments block past-date booking/reschedule, cross-doctor reschedule & unavailable doctor reschedule', async () => {
   const pastDate = '2020-01-15';
   const pastSlot = await ok(
     '/doctors/schedules',
@@ -596,7 +596,7 @@ test('T5-API-07 (GAP-06): Appointments block past-date booking/reschedule, cross
       scheduleId: doc1SlotA.id,
       appointmentDate: fDate,
       appointmentTime: '09:00',
-      chiefComplaint: 'Khám kiểm thử dời lịch T5-07',
+      chiefComplaint: 'Khám kiểm thử dời lịch',
     },
     201,
   );
@@ -622,7 +622,7 @@ test('T5-API-07 (GAP-06): Appointments block past-date booking/reschedule, cross
   await db.getRepository(Doctor).update(doctor1.id, { isAvailable: true });
 });
 
-test('T5-API-08 (GAP-07): CLS/DT/HD codes use 8-hex crypto randomBytes with zero collisions', async () => {
+test('CLS/DT/HD codes use 8-hex crypto randomBytes with zero collisions', async () => {
   const { exam } = await createInProgressVisit(doctor1, patient1);
   const orderNumbers = [];
   for (let i = 0; i < 5; i += 1) {
@@ -663,7 +663,7 @@ test('T5-API-08 (GAP-07): CLS/DT/HD codes use 8-hex crypto randomBytes with zero
   assert.match(rxRes.invoice.invoiceNumber, /^HD-\d{8}-[0-9A-F]{8}$/);
 });
 
-test('T5-API-09 (GAP-08): PHARMACIST GET /invoices/:id allows PAID+prescription only, rejects PENDING or no-prescription PAID (403)', async () => {
+test('PHARMACIST GET /invoices/:id allows PAID+prescription only, rejects PENDING or no-prescription PAID (403)', async () => {
   // 1. PENDING invoice with prescription
   const { exam: examPending } = await createInProgressVisit(doctor1, patient1);
   const lockPending = await ok(
@@ -713,7 +713,7 @@ test('T5-API-09 (GAP-08): PHARMACIST GET /invoices/:id allows PAID+prescription 
   assert.equal(allowed.status, 200);
 });
 
-test('T5-API-10 (GAP-09): Validation rejects invalid idCardNumber / future dateOfBirth in /auth/register & invalid phone in /patients with 422', async () => {
+test('Validation rejects invalid idCardNumber / future dateOfBirth in /auth/register & invalid phone in /patients with 422', async () => {
   const badCccd = await rawRequest('/auth/register', null, 'POST', {
     email: `bad.cccd.${randomUUID().slice(0, 6)}@test.invalid`,
     password: 'Password@123',
@@ -749,7 +749,7 @@ test('T5-API-10 (GAP-09): Validation rejects invalid idCardNumber / future dateO
   assert.equal(badPatchPhone.status, 422);
 });
 
-test('T5-API-11 (GAP-10 & GAP-11): /auth/profile/ skips rate-limit & GET /doctors/:id/schedules supports standalone from/to', async () => {
+test('/auth/profile/ skips rate-limit & GET /doctors/:id/schedules supports standalone from/to', async () => {
   const slashProfile = await rawRequest('/auth/profile/', actors.ADMIN);
   assert.equal(slashProfile.status, 200);
   assert.equal(slashProfile.headers.get('ratelimit'), null);
@@ -780,7 +780,7 @@ test('T5-API-11 (GAP-10 & GAP-11): /auth/profile/ skips rate-limit & GET /doctor
   assert.ok(filteredFrom.some((s) => s.id === createdSlot.id));
 });
 
-test('T5-API-12 (Concurrency Invariants): slot race, check-in STT, payInvoice & sequential pharmacy dispensing under Promise.all', async () => {
+test('slot race, check-in STT, payInvoice & sequential pharmacy dispensing under Promise.all', async () => {
   const fDate = futureDate(50);
   const raceSlot = await ok(
     '/doctors/schedules',
@@ -924,10 +924,10 @@ test('T5-API-12 (Concurrency Invariants): slot race, check-in STT, payInvoice & 
   assert.ok(rxRes.every((r) => r.data.dispensingStatus === 'PREPARING'));
 });
 
-test('T5-API-13 (I2-01): POST /invoices/generate-from-examination blocks DOCTOR (403) while CASHIER/RECEPTIONIST/ADMIN succeed', async () => {
+test('POST /invoices/generate-from-examination blocks DOCTOR (403) while CASHIER/RECEPTIONIST/ADMIN succeed', async () => {
   const { exam } = await createInProgressVisit(doctor1, patient1);
   await ok(`/examinations/${exam.id}/complete`, actors.DOCTOR, 'POST', {
-    diagnosis: 'Kiểm thử I2-01 doctor discount',
+    diagnosis: 'Kiểm thử security-check doctor discount',
   });
 
   const doctorForbidden = await rawRequest(
@@ -964,13 +964,13 @@ test('T5-API-13 (I2-01): POST /invoices/generate-from-examination blocks DOCTOR 
   assert.ok([200, 201].includes(adminRes.status), `Expected 200/201, got ${adminRes.status}`);
 });
 
-test('T5-API-14 (I2-02): GET /invoices/:id allows owning DOCTOR (200 with breakdown) and blocks other DOCTOR (403)', async () => {
+test('GET /invoices/:id allows owning DOCTOR (200 with breakdown) and blocks other DOCTOR (403)', async () => {
   const { exam } = await createInProgressVisit(doctor1, patient1);
   const locked = await ok(
     `/prescriptions/examination/${exam.id}/complete-and-lock`,
     actors.DOCTOR,
     'POST',
-    { diagnosis: 'Kiểm thử I2-02 doctor invoice detail' },
+    { diagnosis: 'Kiểm thử security-check doctor invoice detail' },
   );
 
   const ownDoctorRes = await rawRequest(`/invoices/${locked.invoice.id}`, actors.DOCTOR);
@@ -984,7 +984,7 @@ test('T5-API-14 (I2-02): GET /invoices/:id allows owning DOCTOR (200 with breakd
   assert.equal(otherDoctorRes.status, 403);
 });
 
-test('T5-API-15 (I2-03): Concurrent PATCH /patients/:id and POST /patients with same phone & idCardNumber allow at most 1 active Patient', async () => {
+test('Concurrent PATCH /patients/:id and POST /patients with same phone & idCardNumber allow at most 1 active Patient', async () => {
   const patA = await ok(
     '/patients',
     actors.RECEPTIONIST,
@@ -1037,7 +1037,7 @@ test('T5-API-15 (I2-03): Concurrent PATCH /patients/:id and POST /patients with 
   );
 });
 
-test('T5-API-16 (I2-04): Locked examination blocks DELETE & CANCELLED on service-orders (400) while TECHNICIAN can complete PAID order (200)', async () => {
+test('Locked examination blocks DELETE & CANCELLED on service-orders (400) while TECHNICIAN can complete PAID order (200)', async () => {
   const { exam } = await createInProgressVisit(doctor1, patient1);
   const created = await ok(
     '/service-orders',
@@ -1046,8 +1046,8 @@ test('T5-API-16 (I2-04): Locked examination blocks DELETE & CANCELLED on service
     {
       examinationId: exam.id,
       services: [
-        { serviceName: 'CLS chưa thu tiền T5-16', serviceType: 'LAB_TEST', fee: 120000 },
-        { serviceName: 'CLS đã thu tiền T5-16', serviceType: 'LAB_TEST', fee: 180000 },
+        { serviceName: 'CLS chưa thu tiền', serviceType: 'LAB_TEST', fee: 120000 },
+        { serviceName: 'CLS đã thu tiền', serviceType: 'LAB_TEST', fee: 180000 },
       ],
     },
     201,
@@ -1061,7 +1061,7 @@ test('T5-API-16 (I2-04): Locked examination blocks DELETE & CANCELLED on service
   });
 
   await ok(`/prescriptions/examination/${exam.id}/complete-and-lock`, actors.DOCTOR, 'POST', {
-    diagnosis: 'Kiểm thử khóa CLS T5-16',
+    diagnosis: 'Kiểm thử khóa CLS',
   });
 
   const delAfterLock = await rawRequest(`/service-orders/${orderedOrder.id}`, actors.DOCTOR, 'DELETE');
@@ -1092,15 +1092,15 @@ test('T5-API-16 (I2-04): Locked examination blocks DELETE & CANCELLED on service
   assert.equal(techComplete.status, 'COMPLETED');
 });
 
-test('T5-API-17 (I2-05): Soft-deleted patient (DELETE /patients/:id) cannot book via POST /appointments (404) and GET /appointments/my returns []', async () => {
+test('Soft-deleted patient (DELETE /patients/:id) cannot book via POST /appointments (404) and GET /appointments/my returns []', async () => {
   const reg = await ok(
     '/auth/register',
     null,
     'POST',
     {
-      email: `t5.delpat.${randomUUID().slice(0, 6)}@test.invalid`,
+      email: `sec.delpat.${randomUUID().slice(0, 6)}@test.invalid`,
       password: 'Password@123',
-      fullName: 'Deleted Patient T5-17',
+      fullName: 'Deleted Patient Test',
       phone: `098${Math.floor(1000000 + Math.random() * 8999999)}`,
     },
     201,
@@ -1143,7 +1143,7 @@ test('T5-API-17 (I2-05): Soft-deleted patient (DELETE /patients/:id) cannot book
   assert.equal(savedSlot.bookedPatients, 0);
 });
 
-test('T5-API-18 (I2-06): Doctor consultationFee rejects 1.005/overflow (422) and check-in returns accurate status error messages', async () => {
+test('Doctor consultationFee rejects 1.005/overflow (422) and check-in returns accurate status error messages', async () => {
   for (const badFee of [1.005, 1e12, 0, -5000]) {
     const patchFee = await rawRequest(`/doctors/${doctor1.id}`, actors.ADMIN, 'PATCH', {
       consultationFee: badFee,
@@ -1205,7 +1205,7 @@ test('T5-API-18 (I2-06): Doctor consultationFee rejects 1.005/overflow (422) and
   assert.match(nsRes.payload?.message || '', /vắng mặt/i);
 });
 
-test('T5-API-19 (I3-01): DOCTOR cannot alter consultationFee, specialty or roomNumber via PATCH /doctors/:id (403) while bio & ADMIN fee succeed (200)', async () => {
+test('DOCTOR cannot alter consultationFee, specialty or roomNumber via PATCH /doctors/:id (403) while bio & ADMIN fee succeed (200)', async () => {
   for (const forbiddenBody of [
     { consultationFee: 0.01 },
     { specialty: 'Tim mạch' },
@@ -1236,15 +1236,15 @@ test('T5-API-19 (I3-01): DOCTOR cannot alter consultationFee, specialty or roomN
   await ok(`/doctors/${doctor1.id}`, actors.ADMIN, 'PATCH', { consultationFee: 300000 });
 });
 
-test('T5-API-20 (I3-02): Soft-deleted patient cannot reschedule old appointment (400) and cannot be checked in by receptionist (400)', async () => {
+test('Soft-deleted patient cannot reschedule old appointment (400) and cannot be checked in by receptionist (400)', async () => {
   const reg = await ok(
     '/auth/register',
     null,
     'POST',
     {
-      email: `t5.i302.${randomUUID().slice(0, 6)}@test.invalid`,
+      email: `sec.resched.${randomUUID().slice(0, 6)}@test.invalid`,
       password: 'Password@123',
-      fullName: 'Deleted Reschedule T5-20',
+      fullName: 'Deleted Reschedule Test',
       phone: `098${Math.floor(1000000 + Math.random() * 8999999)}`,
     },
     201,
@@ -1314,8 +1314,8 @@ test('T5-API-20 (I3-02): Soft-deleted patient cannot reschedule old appointment 
   assert.equal(await db.getRepository(Examination).countBy({ appointmentId: appt.id }), 0);
 });
 
-test('T5-API-21 (I3-03 & I3-04): Public doctors strip tokenVersion, bulk blocks past dates, roomNumber overlap ignores case, draft blocks past followUpDate & patient phone sync checks User conflict', async () => {
-  // I3-03: GET /doctors & GET /doctors/:id never expose tokenVersion, password or refreshToken
+test('Public doctors strip tokenVersion, bulk blocks past dates, roomNumber overlap ignores case, draft blocks past followUpDate & patient phone sync checks User conflict', async () => {
+  // security-check: GET /doctors & GET /doctors/:id never expose tokenVersion, password or refreshToken
   const listDocs = await ok('/doctors?limit=20');
   assert.ok(listDocs.length >= 2);
   for (const d of listDocs) {
@@ -1329,7 +1329,7 @@ test('T5-API-21 (I3-03 & I3-04): Public doctors strip tokenVersion, bulk blocks 
   assert.equal(Object.prototype.hasOwnProperty.call(singleDoc.user, 'password'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(singleDoc.user, 'refreshToken'), false);
 
-  // I3-04a: POST /doctors/schedules/bulk rejects past workDate
+  // security-checka: POST /doctors/schedules/bulk rejects past workDate
   const bulkPast = await rawRequest('/doctors/schedules/bulk', actors.DOCTOR, 'POST', {
     doctorId: doctor1.id,
     workDate: '2020-02-01',
@@ -1339,7 +1339,7 @@ test('T5-API-21 (I3-03 & I3-04): Public doctors strip tokenVersion, bulk blocks 
   });
   assert.equal(bulkPast.status, 400);
 
-  // I3-04b: validateNoOverlap treats roomNumber case-insensitively and trims whitespace
+  // security-checkb: validateNoOverlap treats roomNumber case-insensitively and trims whitespace
   const fDate = futureDate(58);
   await ok(
     '/doctors/schedules',
@@ -1351,7 +1351,7 @@ test('T5-API-21 (I3-03 & I3-04): Public doctors strip tokenVersion, bulk blocks 
       startTime: '10:00',
       endTime: '10:30',
       maxPatients: 2,
-      roomNumber: 'Phòng T5-CASE',
+      roomNumber: 'Phòng SEC-CASE',
     },
     201,
   );
@@ -1361,11 +1361,11 @@ test('T5-API-21 (I3-03 & I3-04): Public doctors strip tokenVersion, bulk blocks 
     startTime: '10:00',
     endTime: '10:30',
     maxPatients: 2,
-    roomNumber: '  phòng t5-case ',
+    roomNumber: '  phòng sec-case ',
   });
   assert.equal(caseConflict.status, 409);
 
-  // I3-04c: PATCH /examinations/:id/draft rejects past followUpDate (400), accepts future date (200)
+  // security-checkc: PATCH /examinations/:id/draft rejects past followUpDate (400), accepts future date (200)
   const { exam } = await createInProgressVisit(doctor1, patient1);
   const pastFollowUp = await rawRequest(`/examinations/${exam.id}/draft`, actors.DOCTOR, 'PATCH', {
     followUpDate: '2020-01-01',
@@ -1376,7 +1376,7 @@ test('T5-API-21 (I3-03 & I3-04): Public doctors strip tokenVersion, bulk blocks 
   });
   assert.ok(validFollowUp.followUpDate);
 
-  // I3-04d: PATCH /patients/:id rejects syncing user.phone to a phone belonging to another User (409)
+  // security-checkd: PATCH /patients/:id rejects syncing user.phone to a phone belonging to another User (409)
   const docPhone = '0905777888';
   await db.getRepository(User).update(actors.DOCTOR2.id, { phone: docPhone });
   const conflictPhoneRes = await rawRequest(`/patients/${patient1.id}`, actors.RECEPTIONIST, 'PATCH', {
@@ -1385,16 +1385,16 @@ test('T5-API-21 (I3-03 & I3-04): Public doctors strip tokenVersion, bulk blocks 
   assert.equal(conflictPhoneRes.status, 409);
 });
 
-test('T5-API-22 (I4-01 & I4-02): change-password rotates session tokens while revoking old tokens, and complete-and-lock blocks past followUpDate', async () => {
-  // I4-01: change-password returns fresh tokens, revokes old access/refresh tokens (401), new token works for profile & logout (200) and is revoked after logout (401)
+test('change-password rotates session tokens while revoking old tokens, and complete-and-lock blocks past followUpDate', async () => {
+  // security-check: change-password returns fresh tokens, revokes old access/refresh tokens (401), new token works for profile & logout (200) and is revoked after logout (401)
   const reg = await ok(
     '/auth/register',
     null,
     'POST',
     {
-      email: `t5.i401.${randomUUID().slice(0, 6)}@test.invalid`,
+      email: `sec.chgpwd.${randomUUID().slice(0, 6)}@test.invalid`,
       password: 'Password@123',
-      fullName: 'Change Password Session T5-22',
+      fullName: 'Change Password Session Test',
       phone: `097${Math.floor(1000000 + Math.random() * 8999999)}`,
     },
     201,
@@ -1432,7 +1432,7 @@ test('T5-API-22 (I4-01 & I4-02): change-password rotates session tokens while re
     401,
   );
 
-  // I4-02: complete-and-lock rejects past followUpDate (400) and accepts valid future followUpDate (200)
+  // security-check: complete-and-lock rejects past followUpDate (400) and accepts valid future followUpDate (200)
   const { exam } = await createInProgressVisit(doctor1, patient1);
   const pastLockRes = await rawRequest(
     `/prescriptions/examination/${exam.id}/complete-and-lock`,

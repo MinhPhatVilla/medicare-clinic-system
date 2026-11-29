@@ -52,9 +52,9 @@ before(async () => {
     'PATIENT',
   ]) {
     actors[role] = await save(User, {
-      email: `${role.toLowerCase()}@m1.test.invalid`,
+      email: `${role.toLowerCase()}@catalog.test.invalid`,
       role,
-      fullName: `M1 ${role}`,
+      fullName: `Catalog ${role}`,
       password: passwordHash,
     });
   }
@@ -68,7 +68,7 @@ before(async () => {
   existingPatient = await save(Patient, {
     userId: actors.PATIENT.id,
     patientCode: `BN-${randomUUID().slice(0, 12)}`,
-    fullName: 'Benh Nhan M1',
+    fullName: 'Benh Nhan Catalog',
     phone: '0902223344',
   });
   const app = require('../dist/app').default;
@@ -170,7 +170,7 @@ test('PATCH & DELETE /service-orders/catalog/:id work for ADMIN & MANAGER withou
     'POST',
     {
       code: 'CLS_M1_TEST',
-      name: 'Siêu âm Doppler M1',
+      name: 'Siêu âm Doppler Tim',
       serviceType: 'IMAGING',
       price: 300000,
       unit: 'Vị trí',
@@ -187,7 +187,7 @@ test('PATCH & DELETE /service-orders/catalog/:id work for ADMIN & MANAGER withou
     'POST',
     {
       code: 'CLS_M1_OTHER',
-      name: 'Xét nghiệm khác M1',
+      name: 'Xét nghiệm sinh hóa mở rộng',
       serviceType: 'LAB_TEST',
       price: 120000,
     },
@@ -484,7 +484,7 @@ test('GET /service-orders/technician/queue returns 200 with priority ordering, p
     page1.queue.map((o) => o.orderId),
     [paidEarlier.id, paidLater.id],
   );
-  assert.equal(page1.queue[0].patient.fullName, 'Benh Nhan M1');
+  assert.equal(page1.queue[0].patient.fullName, 'Benh Nhan Catalog');
   assert.equal(page1.queue[0].doctor.roomNumber, 'P101');
 
   // Page 2 (limit=2): remaining ORDERED item
@@ -521,7 +521,7 @@ test('GET /service-orders/technician/queue returns 200 with priority ordering, p
   );
 
   const searchPatient = await ok(
-    `/service-orders/technician/queue?search=${encodeURIComponent('Benh Nhan M1')}`,
+    `/service-orders/technician/queue?search=${encodeURIComponent('Benh Nhan Catalog')}`,
     actors.TECHNICIAN,
   );
   assert.equal(searchPatient.pagination.total, 3);

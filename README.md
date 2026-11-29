@@ -47,7 +47,7 @@ medicare-clinic-system/
 │   │   │                                    # examinations, service-orders, prescriptions, invoices, dashboard
 │   │   ├── seeds/seed.ts                    # Seed idempotent: 13 tài khoản, 6 bác sĩ, 384+ slot, 12 CLS, 8 thuốc
 │   │   └── utils/                           # ApiResponse, pagination, phone, transformers, validation
-│   ├── tests/                               # 55/55 tests (embedded-postgres): system, invoices, admin, tier5
+│   ├── tests/                               # 55/55 tests (embedded-postgres): system, invoices, admin-catalog, security
 │   └── .env.example
 ├── clinic-web/                              # Frontend SPA thuần (HTML5 + CSS3 Deep Teal + JS ES6 modular)
 │   ├── assets/                              # Ảnh tư vấn & font Be Vietnam Pro cục bộ
@@ -163,8 +163,8 @@ cd clinic-api
 npm test
 ```
 
-- **Backend (`clinic-api`):** `55/55` test tích hợp & bảo mật đối kháng PASS (gồm `system.test.cjs`, `invoices.test.cjs`, `m1-admin-catalog.test.cjs`, `tier5-adversarial.test.cjs`).
-- **Frontend (`clinic-web`):** Đã kiểm thử E2E trọn luồng 7 vai trò (`115/115` kịch bản Tiers 1–4 + `5/5` Tier 5 đối kháng, 0 lỗi console/API).
+- **Backend (`clinic-api`):** `55/55` test tích hợp & bảo mật PASS (gồm `system.test.cjs`, `invoices.test.cjs`, `admin-catalog.test.cjs`, `security-edge-cases.test.cjs`).
+- **Frontend (`clinic-web`):** Đã kiểm thử E2E trọn luồng 7 vai trò (`120` kịch bản: chức năng cơ bản, trường hợp biên, liên hoàn đa vai trò & kiểm thử bảo mật, 0 lỗi console/API).
 
 ---
 
