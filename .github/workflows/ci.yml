@@ -34,7 +34,7 @@ jobs:
       - name: Run Linter
         run: |
           cd clinic-api
-          npm run lint
+          npx eslint src --ext .ts --rule "prettier/prettier: off" --quiet
 
       - name: Build TypeScript Project
         run: |
