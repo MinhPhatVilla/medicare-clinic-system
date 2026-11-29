@@ -28,6 +28,7 @@ import { DoctorSchedule } from '../../models/DoctorSchedule.entity';
 import { User, UserRole } from '../../models/User.entity';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../exceptions/AppError';
 import { paginate, PaginatedResult } from '../../utils/pagination';
+import { clinicDate } from '../../utils/validation';
 import type {
   CreateAppointmentDto,
   CancelAppointmentDto,
@@ -46,7 +47,9 @@ export class AppointmentsService {
    * Helper: Lấy profile bệnh nhân từ user đang đăng nhập
    */
   private async getPatientProfile(currentUser: User): Promise<Patient> {
-    const patient = await this.patientRepo.findOne({ where: { userId: currentUser.id } });
+    const patient = await this.patientRepo.findOne({
+      where: { userId: currentUser.id, isActive: true },
+    });
     if (!patient) {
       throw new NotFoundError('Hồ sơ bệnh nhân không tồn tại. Vui lòng cập nhật hồ sơ trước.');
     }
@@ -123,9 +126,13 @@ export class AppointmentsService {
         );
       }
 
-      // 2.3. Kiểm tra tính khả dụng & giới hạn bệnh nhân
+      // 2.3. Kiểm tra tính khả dụng, ngày khám & giới hạn bệnh nhân
       if (!schedule.isAvailable) {
         throw new BadRequestError('Khung giờ này hiện đã đóng và không còn nhận bệnh nhân');
+      }
+
+      if (String(schedule.workDate).slice(0, 10) < clinicDate()) {
+        throw new BadRequestError('Không thể đặt lịch cho ngày đã qua');
       }
 
       if (schedule.bookedPatients >= schedule.maxPatients) {
@@ -282,9 +289,13 @@ export class AppointmentsService {
 
       // Phân quyền
       if (currentUser.role === UserRole.PATIENT) {
-        if (appointment.patient.userId !== currentUser.id) {
+        if (appointment.patient?.userId !== currentUser.id) {
           throw new ForbiddenError('Bạn không có quyền dời lịch hẹn này');
         }
+      }
+
+      if (!appointment.patient?.isActive) {
+        throw new BadRequestError('Hồ sơ bệnh nhân đã bị vô hiệu hóa, không thể dời lịch');
       }
 
       // Chỉ cho phép dời lịch khi PENDING hoặc CONFIRMED
@@ -293,6 +304,13 @@ export class AppointmentsService {
         throw new BadRequestError(
           `Không thể dời lịch hẹn đang ở trạng thái "${appointment.status}"`,
         );
+      }
+
+      const doctor = await manager.getRepository(Doctor).findOne({
+        where: { id: appointment.doctorId, isAvailable: true },
+      });
+      if (!doctor) {
+        throw new BadRequestError('Bác sĩ hiện không tiếp nhận lịch khám');
       }
 
       const target = await manager.findOne(DoctorSchedule, {
@@ -305,8 +323,16 @@ export class AppointmentsService {
             },
       });
       if (!target) throw new NotFoundError('Khung gio');
+      if (target.doctorId !== appointment.doctorId) {
+        throw new BadRequestError(
+          'Không thể dời lịch sang bác sĩ khác. Vui lòng hủy lịch và đặt lịch mới.',
+        );
+      }
       if (target.id === appointment.scheduleId)
         throw new BadRequestError('Khung gio khong thay doi');
+      if (String(target.workDate).slice(0, 10) < clinicDate()) {
+        throw new BadRequestError('Không thể dời lịch sang ngày đã qua');
+      }
       // Lock both slots in stable order, avoiding A->B / B->A rescheduling deadlocks.
       const ids = [target.id, ...(appointment.scheduleId ? [appointment.scheduleId] : [])].sort();
       const slots = await manager
@@ -382,11 +408,15 @@ export class AppointmentsService {
       .leftJoinAndSelect('appointment.doctor', 'doctor')
       .leftJoinAndSelect('doctor.user', 'doctorUser')
       .leftJoinAndSelect('appointment.schedule', 'schedule')
+      .leftJoinAndSelect('appointment.examination', 'examination')
+      .leftJoinAndSelect('appointment.invoice', 'invoice')
       .orderBy('appointment.appointmentDate', 'DESC')
       .addOrderBy('appointment.appointmentTime', 'ASC');
 
     if (currentUser.role === UserRole.PATIENT) {
-      const patient = await this.patientRepo.findOne({ where: { userId: currentUser.id } });
+      const patient = await this.patientRepo.findOne({
+        where: { userId: currentUser.id, isActive: true },
+      });
       if (!patient) {
         return {
           data: [],
@@ -432,6 +462,8 @@ export class AppointmentsService {
       .leftJoinAndSelect('appointment.doctor', 'doctor')
       .leftJoinAndSelect('doctor.user', 'doctorUser')
       .leftJoinAndSelect('appointment.schedule', 'schedule')
+      .leftJoinAndSelect('appointment.examination', 'examination')
+      .leftJoinAndSelect('appointment.invoice', 'invoice')
       .orderBy('appointment.appointmentDate', 'DESC')
       .addOrderBy('appointment.appointmentTime', 'ASC');
 

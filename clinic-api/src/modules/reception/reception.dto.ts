@@ -4,7 +4,7 @@
  */
 
 import { z } from 'zod';
-import { dateOnly } from '../../utils/validation';
+import { clinicDate, dateOnly } from '../../utils/validation';
 import { isValidPhoneNumber, normalizePhoneNumber } from '../../utils/phone.util';
 import { Gender } from '../../models/Patient.entity';
 
@@ -13,7 +13,7 @@ import { Gender } from '../../models/Patient.entity';
  * Cho phép tìm theo Mã đặt lịch (bookingCode) hoặc Số điện thoại (phone)
  */
 export const searchTodayAppointmentsSchema = z.object({
-  query: z.string().trim().min(1, 'Từ khóa tìm kiếm không được để trống'),
+  query: z.string().trim().max(200, 'Từ khóa tìm kiếm tối đa 200 ký tự').optional(),
   date: dateOnly.optional(),
   doctorId: z.string().uuid('Doctor ID không hợp lệ').optional(),
   status: z
@@ -71,7 +71,9 @@ export const walkInPatientSchema = z
       .refine(isValidPhoneNumber, 'Số điện thoại Việt Nam không hợp lệ')
       .transform(normalizePhoneNumber)
       .optional(),
-    dateOfBirth: dateOnly.optional(),
+    dateOfBirth: dateOnly
+      .refine((val) => val <= clinicDate(), 'Ngày sinh không được lớn hơn ngày hiện tại')
+      .optional(),
     gender: z.nativeEnum(Gender).default(Gender.MALE).optional(),
     idCardNumber: z
       .string()

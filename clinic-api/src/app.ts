@@ -83,15 +83,18 @@ app.use(requestLogger);
 // ============================================================
 // HEALTH CHECK (không cần auth)
 // ============================================================
-app.get('/health', (_req, res) => {
+const healthHandler = (_req: express.Request, res: express.Response): void => {
   res.json({
     status: 'ok',
-    service: 'MediCare Clinic API',
+    service: 'AnTâm Clinic API',
     version: '1.0.0',
     timestamp: new Date().toISOString(),
     environment: env.NODE_ENV,
   });
-});
+};
+
+app.get('/health', healthHandler);
+app.get(`${env.API_PREFIX}/health`, healthHandler);
 
 // ============================================================
 // API ROUTES
@@ -109,6 +112,7 @@ app.use(
     limit: 100,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    skip: (req) => req.method === 'GET' && req.path.replace(/\/+$/, '') === '/profile',
     message: { success: false, message: 'Too many authentication requests' },
   }),
 );

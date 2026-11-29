@@ -10,7 +10,9 @@
  * - Tra cứu các slot còn trống của từng bác sĩ theo ngày hoặc theo tuần
  */
 
+import bcrypt from 'bcrypt';
 import { EntityManager } from 'typeorm';
+import { env } from '../../config/env';
 import { AppDataSource } from '../../config/database';
 import { Doctor } from '../../models/Doctor.entity';
 import { DoctorSchedule, DayOfWeek } from '../../models/DoctorSchedule.entity';
@@ -22,7 +24,9 @@ import {
   NotFoundError,
 } from '../../exceptions/AppError';
 import { paginate } from '../../utils/pagination';
+import { clinicDate } from '../../utils/validation';
 import type {
+  CreateDoctorDto,
   UpdateDoctorProfileDto,
   CreateDoctorScheduleDto,
   BulkCreateDoctorScheduleDto,
@@ -58,9 +62,78 @@ export class DoctorsService {
       });
     }
 
-    return paginate(qb, {
+    const result = await paginate(qb, {
       page: Number(query.page) || 1,
       limit: Number(query.limit) || 10,
+    });
+    result.data = result.data.map((doctor) => this.sanitizeDoctorUser(doctor));
+    return result;
+  }
+
+  private sanitizeDoctorUser(doctor: Doctor): Doctor {
+    if (doctor.user) {
+      const userObj = doctor.user as unknown as Record<string, unknown>;
+      delete userObj.password;
+      delete userObj.refreshToken;
+      delete userObj.tokenVersion;
+    }
+    return doctor;
+  }
+
+  /**
+   * Tạo tài khoản User(role='DOCTOR') và hồ sơ Doctor trong 1 transaction
+   */
+  async create(dto: CreateDoctorDto): Promise<Doctor> {
+    const email = dto.email.toLowerCase().trim();
+    const phone = dto.phone;
+    const license = (dto.license ?? dto.licenseNumber)?.trim() || undefined;
+    const passwordHash = await bcrypt.hash(dto.password, env.BCRYPT_ROUNDS);
+
+    return this.manager.transaction(async (manager) => {
+      if (await manager.exists(User, { where: { email } })) {
+        throw new ConflictError('Email đã được sử dụng');
+      }
+      if (phone && (await manager.exists(User, { where: { phone } }))) {
+        throw new ConflictError('Số điện thoại đã được sử dụng');
+      }
+      if (license && (await manager.exists(Doctor, { where: { license } }))) {
+        throw new ConflictError('Số giấy phép hành nghề đã tồn tại');
+      }
+
+      const userRepo = manager.getRepository(User);
+      const doctorRepo = manager.getRepository(Doctor);
+
+      const savedUser = await userRepo.save(
+        userRepo.create({
+          email,
+          password: passwordHash,
+          fullName: dto.fullName.trim(),
+          phone,
+          role: UserRole.DOCTOR,
+          isActive: true,
+        }),
+      );
+
+      const savedDoctor = await doctorRepo.save(
+        doctorRepo.create({
+          userId: savedUser.id,
+          specialty: dto.specialty,
+          license,
+          qualification: dto.qualification,
+          experienceYears: dto.experienceYears,
+          roomNumber: dto.roomNumber,
+          consultationFee: dto.consultationFee ?? 200000,
+          bio: dto.bio,
+          avatarUrl: dto.avatarUrl,
+          isAvailable: dto.isAvailable ?? true,
+        }),
+      );
+
+      const doctor = await doctorRepo.findOneOrFail({
+        where: { id: savedDoctor.id },
+        relations: ['user'],
+      });
+      return this.sanitizeDoctorUser(doctor);
     });
   }
 
@@ -77,7 +150,7 @@ export class DoctorsService {
       throw new NotFoundError('Hồ sơ bác sĩ không tồn tại');
     }
 
-    return doctor;
+    return this.sanitizeDoctorUser(doctor);
   }
 
   /**
@@ -90,12 +163,24 @@ export class DoctorsService {
     }
 
     // Kiểm tra quyền: Chỉ Admin hoặc chính bác sĩ đó mới được cập nhật
-    if (currentUser && currentUser.role === UserRole.DOCTOR && doctor.userId !== currentUser.id) {
-      throw new ForbiddenError('Bạn chỉ có quyền cập nhật hồ sơ của chính mình');
+    if (currentUser && currentUser.role === UserRole.DOCTOR) {
+      if (doctor.userId !== currentUser.id) {
+        throw new ForbiddenError('Bạn chỉ có quyền cập nhật hồ sơ của chính mình');
+      }
+      if (
+        dto.consultationFee !== undefined ||
+        dto.specialty !== undefined ||
+        dto.roomNumber !== undefined
+      ) {
+        throw new ForbiddenError(
+          'Chỉ Quản trị viên mới có quyền thay đổi chuyên khoa, phòng khám hoặc giá khám',
+        );
+      }
     }
 
     Object.assign(doctor, dto);
-    return this.doctorRepo.save(doctor);
+    const saved = await this.doctorRepo.save(doctor);
+    return this.sanitizeDoctorUser(saved);
   }
 
   // ============================================================
@@ -124,7 +209,7 @@ export class DoctorsService {
       throw new ForbiddenError('Bác sĩ chỉ được đăng ký lịch làm việc cho chính mình');
     }
 
-    const roomNumber = dto.roomNumber || doctor.roomNumber || 'Phòng khám đa khoa';
+    const roomNumber = (dto.roomNumber || doctor.roomNumber || 'Phòng khám đa khoa').trim();
 
     // Validation: Không được tạo trùng khung giờ cho cùng bác sĩ hoặc cùng phòng khám
     await this.validateNoOverlap({
@@ -139,7 +224,7 @@ export class DoctorsService {
 
     const schedule = this.scheduleRepo.create({
       doctorId: dto.doctorId,
-      workDate: new Date(dto.workDate) as unknown as Date,
+      workDate: dto.workDate as unknown as Date,
       dayOfWeek,
       startTime: dto.startTime,
       endTime: dto.endTime,
@@ -159,6 +244,9 @@ export class DoctorsService {
    * Ví dụ ca 08:00 - 11:30 chia thành các slot 30 phút (08:00-08:30, 08:30-09:00,...)
    */
   async bulkCreateSchedule(dto: BulkCreateDoctorScheduleDto, currentUser?: User): Promise<DoctorSchedule[]> {
+    if (dto.workDate < clinicDate()) {
+      throw new BadRequestError('Không thể tạo ca làm việc cho ngày đã qua');
+    }
     const slots = this.generateTimeSlots(dto.shiftStartTime, dto.shiftEndTime, dto.slotDurationMinutes);
     if (!slots.length) throw new BadRequestError('Ca lam viec ngan hon mot slot');
     return this.manager.transaction(async manager => {
@@ -203,9 +291,9 @@ export class DoctorsService {
     } else if (query.from) {
       qb.andWhere('schedule.workDate >= :from', { from: query.from });
     } else {
-      // Mặc định: tra cứu từ hôm nay trở đi trong 7 ngày tới
-      const today = new Date().toISOString().slice(0, 10);
-      const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      // Mặc định: tra cứu từ hôm nay trở đi trong 7 ngày tới theo Asia/Ho_Chi_Minh
+      const today = clinicDate();
+      const nextWeek = clinicDate(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
       qb.andWhere('schedule.workDate BETWEEN :today AND :nextWeek', { today, nextWeek });
     }
 
@@ -236,16 +324,20 @@ export class DoctorsService {
   /**
    * Lấy toàn bộ lịch làm việc của bác sĩ
    */
-  async getDoctorSchedules(doctorId: string, query: { from?: string; to?: string }) {
+  async getDoctorSchedules(doctorId: string, query: { date?: string; from?: string; to?: string }) {
     const qb = this.scheduleRepo
       .createQueryBuilder('schedule')
       .where('schedule.doctorId = :doctorId', { doctorId });
 
-    if (query.from && query.to) {
-      qb.andWhere('schedule.workDate BETWEEN :from AND :to', {
-        from: query.from,
-        to: query.to,
-      });
+    if (query.date) {
+      qb.andWhere('schedule.workDate = :date', { date: query.date });
+    } else {
+      if (query.from) {
+        qb.andWhere('schedule.workDate >= :from', { from: query.from });
+      }
+      if (query.to) {
+        qb.andWhere('schedule.workDate <= :to', { to: query.to });
+      }
     }
 
     qb.orderBy('schedule.workDate', 'ASC').addOrderBy('schedule.startTime', 'ASC');
@@ -329,12 +421,15 @@ export class DoctorsService {
     }
 
     // 2. Kiểm tra trùng lịch cùng Phòng khám:
-    if (roomNumber) {
+    const normalizedRoom = roomNumber?.trim();
+    if (normalizedRoom) {
       const roomConflictQb = this.scheduleRepo
         .createQueryBuilder('s')
         .leftJoinAndSelect('s.doctor', 'doctor')
         .leftJoinAndSelect('doctor.user', 'user')
-        .where('s.roomNumber = :roomNumber', { roomNumber })
+        .where('LOWER(TRIM(s.roomNumber)) = LOWER(TRIM(:roomNumber))', {
+          roomNumber: normalizedRoom,
+        })
         .andWhere('s.workDate = :workDate', { workDate })
         .andWhere('s.isAvailable = true')
         .andWhere('s.startTime < :endTime', { endTime })

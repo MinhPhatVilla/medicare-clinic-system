@@ -27,6 +27,7 @@ export interface TokenPair {
   accessToken: string;
   refreshToken: string;
 }
+export type AuthTokens = TokenPair;
 export type SanitizedUser = Omit<User, 'password' | 'refreshToken'>;
 export interface AuthResponse {
   user: SanitizedUser;
@@ -40,6 +41,14 @@ export class AuthService {
     const phone = dto.phone ? normalizePhoneNumber(dto.phone) : undefined;
     const password = await bcrypt.hash(dto.password, env.BCRYPT_ROUNDS);
     return AppDataSource.transaction(async (manager) => {
+      if (phone) {
+        await manager.query('SELECT pg_advisory_xact_lock(72001, hashtext($1))', [phone]);
+      }
+      if (dto.idCardNumber?.trim()) {
+        await manager.query('SELECT pg_advisory_xact_lock(72002, hashtext($1))', [
+          dto.idCardNumber.trim(),
+        ]);
+      }
       // A phone/ID match is not proof of ownership of an existing medical record.
       const matches = [
         ...(phone ? [{ phone }] : []),
@@ -164,8 +173,8 @@ export class AuthService {
     });
   }
 
-  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
-    await AppDataSource.transaction(async (manager) => {
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<{ tokens: AuthTokens }> {
+    return AppDataSource.transaction(async (manager) => {
       const user = await manager
         .getRepository(User)
         .createQueryBuilder('user')
@@ -177,10 +186,19 @@ export class AuthService {
       if (!(await bcrypt.compare(dto.currentPassword, user.password))) {
         throw new BadRequestError('Mat khau hien tai khong chinh xac');
       }
-      await manager.update(User, userId, {
-        password: await bcrypt.hash(dto.newPassword, env.BCRYPT_ROUNDS),
-        refreshToken: null,
-      });
+      await manager
+        .createQueryBuilder()
+        .update(User)
+        .set({
+          password: await bcrypt.hash(dto.newPassword, env.BCRYPT_ROUNDS),
+          refreshToken: null,
+          tokenVersion: () => 'token_version + 1',
+        })
+        .where('id = :userId', { userId })
+        .execute();
+      const updatedUser = await manager.findOneOrFail(User, { where: { id: userId } });
+      const { tokens } = await this.issueSession(manager, updatedUser);
+      return { tokens };
     });
   }
 
@@ -194,12 +212,21 @@ export class AuthService {
   }
 
   async logout(userId: string): Promise<void> {
-    await this.userRepo.update(userId, { refreshToken: null });
+    await this.userRepo
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        refreshToken: null,
+        tokenVersion: () => 'token_version + 1',
+      })
+      .where('id = :userId', { userId })
+      .execute();
   }
 
   private async issueSession(manager: EntityManager, user: User): Promise<AuthResponse> {
+    const tokenVersion = user.tokenVersion ?? 0;
     const tokens = {
-      accessToken: jwt.sign({ sub: user.id, role: user.role }, env.JWT_SECRET, {
+      accessToken: jwt.sign({ sub: user.id, role: user.role, ver: tokenVersion }, env.JWT_SECRET, {
         algorithm: 'HS256',
         expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
       }),
@@ -222,6 +249,7 @@ export class AuthService {
     const safe = { ...user } as Partial<User>;
     delete safe.password;
     delete safe.refreshToken;
+    delete safe.tokenVersion;
     return safe as SanitizedUser;
   }
 }

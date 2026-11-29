@@ -7,10 +7,13 @@
  */
 
 import { z } from 'zod';
-import { dateOnly } from '../../utils/validation';
+import { clinicDate, dateOnly } from '../../utils/validation';
 
 // Regex kiểm tra số điện thoại Việt Nam chuẩn (10 chữ số)
 const VIETNAM_PHONE_REGEX = /^(0|\+84)(3[2-9]|5[689]|7[06-9]|8[1-9]|9[0-9])[0-9]{7}$/;
+
+// Regex CCCD (12 chữ số) hoặc CMND (9 chữ số)
+const ID_CARD_REGEX = /^(\d{9}|\d{12})$/;
 
 // Regex kiểm tra mật khẩu mạnh: ít nhất 1 chữ thường, 1 chữ hoa, 1 số
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/;
@@ -91,12 +94,18 @@ export const registerPatientSchema = z.object({
     .trim()
     .regex(VIETNAM_PHONE_REGEX, 'Số điện thoại Việt Nam không hợp lệ')
     .optional(),
-  dateOfBirth: dateOnly.optional(),
+  dateOfBirth: dateOnly
+    .refine((val) => val <= clinicDate(), 'Ngày sinh không được lớn hơn ngày hiện tại')
+    .optional(),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
   address: z.string().trim().max(255, 'Địa chỉ tối đa 255 ký tự').optional(),
   bloodType: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).optional(),
   insuranceNumber: z.string().trim().max(50).optional(),
-  idCardNumber: z.string().trim().max(20).optional(),
+  idCardNumber: z
+    .string()
+    .trim()
+    .regex(ID_CARD_REGEX, 'Số CCCD/CMND phải gồm 9 hoặc 12 chữ số')
+    .optional(),
   allergies: z.string().trim().max(500).optional(),
   chronicDiseases: z.string().trim().max(500).optional(),
   emergencyContactName: z.string().trim().max(100).optional(),

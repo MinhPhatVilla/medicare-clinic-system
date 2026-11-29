@@ -15,6 +15,7 @@ const { PrescriptionDetail } = require('../dist/models/PrescriptionDetail.entity
 const { DashboardService } = require('../dist/modules/dashboard/dashboard.service');
 const { dashboardQuerySchema } = require('../dist/modules/dashboard/dashboard.dto');
 const { buildOpenApi, registeredOperations } = require('../dist/config/openapi');
+const { clinicDate } = require('../dist/utils/validation');
 
 let database, server, url, actors, doctor, patient, secondPatient, passwordHash;
 const save = (entity, values) => db.getRepository(entity).save(db.getRepository(entity).create(values));
@@ -129,9 +130,10 @@ test('invalid UUID, impossible dates, malformed numbers/JSON and injection paylo
 });
 
 test('booking -> check-in -> examination -> CLS -> prescription -> paid -> pharmacy -> discharge', async () => {
-  const slot = await ok('/doctors/schedules', actors.DOCTOR, 'POST', { doctorId: doctor.id, workDate: '2026-09-17', startTime: '08:00', endTime: '08:30', maxPatients: 3 }, 201);
-  const appointment = await ok('/appointments', actors.PATIENT, 'POST', { doctorId: doctor.id, scheduleId: slot.id, appointmentDate: '2026-09-17', appointmentTime: '08:00', chiefComplaint: 'Test complaint' }, 201);
-  assert.equal((await request('/appointments', actors.RECEPTIONIST, 'POST', { doctorId: doctor.id, scheduleId: slot.id, appointmentDate: '2026-09-17', appointmentTime: '08:00', chiefComplaint: 'Test complaint' })).status, 400);
+  const today = clinicDate();
+  const slot = await ok('/doctors/schedules', actors.DOCTOR, 'POST', { doctorId: doctor.id, workDate: today, startTime: '08:00', endTime: '08:30', maxPatients: 3 }, 201);
+  const appointment = await ok('/appointments', actors.PATIENT, 'POST', { doctorId: doctor.id, scheduleId: slot.id, appointmentDate: today, appointmentTime: '08:00', chiefComplaint: 'Test complaint' }, 201);
+  assert.equal((await request('/appointments', actors.RECEPTIONIST, 'POST', { doctorId: doctor.id, scheduleId: slot.id, appointmentDate: today, appointmentTime: '08:00', chiefComplaint: 'Test complaint' })).status, 400);
   const received = await ok('/reception/check-in', actors.RECEPTIONIST, 'POST', { appointmentId: appointment.id });
   const examId = received.medicalRecord.id;
   await ok(`/examinations/${examId}/start`, actors.DOCTOR, 'POST');
@@ -184,8 +186,8 @@ test('ownership filters cannot be overwritten; clinical data and writes are role
 async function reportFixture(index) {
   const appt = await save(Appointment, { patientId: patient.id, doctorId: doctor.id, bookingCode: code('RP'), appointmentDate: '2025-02-01', appointmentTime: '09:00', status: 'COMPLETED' });
   const exam = await save(Examination, { appointmentId: appt.id, patientId: patient.id, doctorId: doctor.id, status: 'COMPLETED', completedAt: new Date('2025-02-01T09:00:00+07:00'), isLocked: true, diagnosis: `Diagnosis ${index}`, icd10Code: `Z${index}` });
-  const invoice = await save(Invoice, { invoiceNumber: code('RHD'), appointmentId: appt.id, examinationId: exam.id, patientId: patient.id, consultationFee: 100, serviceFee: 200, medicineFee: 300, insuranceCovered: 50, discountAmount: 50, totalAmount: 500, status: 'PAID', paymentMethod: 'CASH', paidBy: actors.CASHIER.id, transactionCode: code('RTX'), paidAt: new Date('2025-02-02T09:00:00+07:00') });
-  const rx = await save(Prescription, { examinationId: exam.id, prescriptionCode: code('RDT'), totalMedicineFee: 300, paymentStatus: 'PAID', dispensingStatus: 'DISPENSED', paidInvoiceId: invoice.id, paymentConfirmedAt: new Date(), pharmacyNotifiedAt: new Date(), dispensedAt: new Date('2025-02-03T09:00:00+07:00'), dispensedBy: actors.PHARMACIST.id });
+  const invoice = await save(Invoice, { invoiceNumber: code('RHD'), appointmentId: appt.id, examinationId: exam.id, patientId: patient.id, consultationFee: 100, serviceFee: 200, medicineFee: 300, insuranceCovered: 50, discountAmount: 50, totalAmount: 500, status: 'PAID', paymentMethod: 'CASH', paidByUserId: actors.CASHIER.id, transactionCode: code('RTX'), paidAt: new Date('2025-02-02T09:00:00+07:00') });
+  const rx = await save(Prescription, { examinationId: exam.id, prescriptionCode: code('RDT'), totalMedicineFee: 300, paymentStatus: 'PAID', dispensingStatus: 'DISPENSED', paidInvoiceId: invoice.id, paymentConfirmedAt: new Date(), pharmacyNotifiedAt: new Date(), dispensedAt: new Date('2025-02-03T09:00:00+07:00'), dispensedByUserId: actors.PHARMACIST.id });
   await save(PrescriptionDetail, { prescriptionId: rx.id, medicineName: 'Same Drug', medicineCode: 'SAME', quantity: 2, unit: 'viên', unitPrice: 100, totalPrice: 200 });
   await save(PrescriptionDetail, { prescriptionId: rx.id, medicineName: 'Other Drug', medicineCode: 'OTHER', quantity: 1, unit: 'viên', unitPrice: 100, totalPrice: 100 });
 }

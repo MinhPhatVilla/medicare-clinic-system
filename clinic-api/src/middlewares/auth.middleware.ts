@@ -31,6 +31,7 @@ declare global {
 interface JwtPayload {
   sub: string; // User ID
   role: string;
+  ver?: number;
   iat: number;
   exp: number;
 }
@@ -67,6 +68,14 @@ export const authMiddleware = async (
 
   if (!user) {
     throw new UnauthorizedError('Tài khoản không tồn tại hoặc đã bị vô hiệu hóa');
+  }
+
+  if (payload.ver !== undefined && (!Number.isInteger(payload.ver) || payload.ver < 0)) {
+    throw new UnauthorizedError('Token version không hợp lệ');
+  }
+  const tokenVersion = payload.ver ?? 0;
+  if (tokenVersion !== (user.tokenVersion ?? 0)) {
+    throw new UnauthorizedError('Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.');
   }
 
   // Gán user vào request để controller sử dụng

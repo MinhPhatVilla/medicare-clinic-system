@@ -283,6 +283,7 @@ export const endpointDocs: Record<string, EndpointDoc> = {
   'PATCH /patients/{id}': doc('Cap nhat ho so trong pham vi cho phep', patient),
   'DELETE /patients/{id}': doc('Vo hieu hoa, khong xoa lich su', null),
   'GET /doctors': doc('Danh sach bac si dang hoat dong', [doctor], 200, true),
+  'POST /doctors': doc('Tao tai khoan va ho so bac si moi', doctor, 201),
   'GET /doctors/{id}': doc('Chi tiet bac si va lich lam viec', { ...doctor, schedules: [slot] }),
   'PATCH /doctors/{id}': doc('Cap nhat ho so bac si', doctor),
   'GET /doctors/{id}/available-slots': doc('Slot con cho theo ngay / khoang ngay', [
@@ -345,6 +346,11 @@ export const endpointDocs: Record<string, EndpointDoc> = {
   }),
   'GET /service-orders/catalog': doc('Danh muc va bang gia dich vu', list(service)),
   'POST /service-orders/catalog': doc('Them dich vu niem yet', service, 201),
+  'PATCH /service-orders/catalog/{id}': doc('Cap nhat thong tin / gia dich vu CLS', service),
+  'DELETE /service-orders/catalog/{id}': doc('Vo hieu hoa dich vu CLS (isActive=false)', {
+    ...service,
+    isActive: false,
+  }),
   'GET /service-orders/technician/queue': doc(
     'Hang doi ky thuat vien',
     list({ ...order, patient, examinationId: id }),
@@ -400,6 +406,8 @@ export const endpointDocs: Record<string, EndpointDoc> = {
     status: 'CANCELLED',
   }),
   'GET /prescriptions/medicines': doc('Danh muc thuoc', list(medicine)),
+  'POST /prescriptions/medicines': doc('Them thuoc moi vao danh muc', medicine, 201),
+  'PATCH /prescriptions/medicines/{id}': doc('Cap nhat thong tin / don gia thuoc', medicine),
   'GET /prescriptions/icd10': doc('Danh muc ICD-10 mau; khong phai toan bo ICD-10', {
     items: [{ code: 'J06.9', name: 'Chan doan mau', group: 'Ho hap' }],
     total: 1,

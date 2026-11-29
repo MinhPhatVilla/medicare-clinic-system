@@ -1,375 +1,264 @@
-/* ============================================================
-   CLINIC APPOINTMENT SYSTEM — Application Logic
-   SPA Router, Views, Mock Data, Event Handlers
-   ============================================================ */
+/* AnTâm Clinic SPA Entry Point — ES6 Module, Hash Router, Event Delegation & Real API Orchestration. */
+import {
+  addDaysClinicDate,
+  apiData,
+  apiRequest,
+  downloadPdfBlob,
+  fetchThermalText,
+  getClinicToday,
+  normalizePaginated,
+  subscribeSseWithAuth,
+} from './api.js';
+import {
+  AUTH_ROLES,
+  AUTH_STORAGE_KEY,
+  bindAuthApp,
+  DEFAULT_VIEW_BY_ROLE,
+  getAuthTokens,
+  handleLogin,
+  handleLogout,
+  restoreAuth,
+  saveAuthTokens,
+  setAuthMode,
+  authRequest,
+} from './auth.js';
+import {
+  computeBmiDisplay,
+  renderDoctorDashboard,
+  renderDoctorExamination,
+  renderDoctorSchedules,
+  renderTechnicianDashboard,
+} from './clinical-views.js';
+import { confirmAction, openDetailDialog, printThermalContent, requestForm } from './dialogs.js';
+import {
+  renderAdminDashboard,
+  renderCashierDashboard,
+  renderCashierInvoice,
+  renderPharmacistDashboard,
+  renderReceptionistDashboard,
+  renderReceptionistPatients,
+  syncRevenueChartScroll,
+} from './operations-views.js';
+import {
+  badge,
+  bindGlobalUiEvents,
+  capturePresentationState,
+  closeNavigation,
+  enhancePresentation,
+  escapeHtml,
+  formatDate,
+  formatDateTime,
+  formatTime,
+  money,
+  safeHref,
+  showToast,
+  summaryLine,
+  table,
+  togglePublicMenu,
+  toggleWorkspaceNavigation,
+  UIState,
+} from './ui.js';
+import {
+  renderDashboardLayout,
+  renderLanding,
+  renderLogin,
+  renderPatientAppointments,
+  renderPatientBooking,
+  renderPatientDashboard,
+  renderPatientProfile,
+} from './views.js';
 
-// ─── Mock Data ───
-const MOCK_DATA = {
-  specialties: [
-    { id: 1, name: 'Nội khoa', icon: '🫀', count: 5 },
-    { id: 2, name: 'Nhi khoa', icon: '👶', count: 3 },
-    { id: 3, name: 'Cơ xương khớp', icon: '🦴', count: 4 },
-    { id: 4, name: 'Thần kinh', icon: '🧠', count: 2 },
-    { id: 5, name: 'Mắt', icon: '👁️', count: 3 },
-    { id: 6, name: 'Tai Mũi Họng', icon: '👂', count: 3 },
-    { id: 7, name: 'Da liễu', icon: '🧴', count: 2 },
-    { id: 8, name: 'Răng Hàm Mặt', icon: '🦷', count: 4 },
-  ],
-  doctors: [
-    {
-      id: 1,
-      name: 'TS.BS Trần Thị Minh',
-      specialty: 1,
-      title: 'Trưởng khoa Nội',
-      exp: 15,
-      avatar: 'TM',
-    },
-    {
-      id: 2,
-      name: 'ThS.BS Nguyễn Văn Hùng',
-      specialty: 1,
-      title: 'Phó khoa Nội',
-      exp: 10,
-      avatar: 'VH',
-    },
-    {
-      id: 3,
-      name: 'PGS.TS Lê Hoàng Nam',
-      specialty: 3,
-      title: 'Chuyên gia Cơ xương khớp',
-      exp: 20,
-      avatar: 'HN',
-    },
-    {
-      id: 4,
-      name: 'BS.CKI Phạm Thu Hà',
-      specialty: 2,
-      title: 'Bác sĩ Nhi khoa',
-      exp: 8,
-      avatar: 'TH',
-    },
-    {
-      id: 5,
-      name: 'TS.BS Vũ Đức Anh',
-      specialty: 4,
-      title: 'Chuyên gia Thần kinh',
-      exp: 12,
-      avatar: 'DA',
-    },
-    {
-      id: 6,
-      name: 'BS.CKII Đỗ Minh Tuấn',
-      specialty: 5,
-      title: 'Bác sĩ Mắt',
-      exp: 14,
-      avatar: 'MT',
-    },
-  ],
-  timeSlots: {
-    morning: ['07:30', '08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00'],
-    afternoon: ['13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30'],
-  },
-  patients: [
-    {
-      id: 1,
-      name: 'Nguyễn Văn An',
-      dob: '1990-03-15',
-      gender: 'Nam',
-      phone: '0912345678',
-      stt: 1,
-      time: '08:00',
-      reason: 'Đau bụng, ợ chua 3 ngày',
-      status: 'waiting',
-      allergy: 'Penicillin',
-      history: 'Viêm dạ dày mãn',
-    },
-    {
-      id: 2,
-      name: 'Trần Thị Bích',
-      dob: '1985-07-22',
-      gender: 'Nữ',
-      phone: '0987654321',
-      stt: 2,
-      time: '08:30',
-      reason: 'Đau đầu, chóng mặt',
-      status: 'waiting',
-      allergy: 'Không',
-      history: 'Cao huyết áp',
-    },
-    {
-      id: 3,
-      name: 'Lê Minh Cường',
-      dob: '1978-11-05',
-      gender: 'Nam',
-      phone: '0909123456',
-      stt: 3,
-      time: '09:00',
-      reason: 'Đau khớp gối 2 tuần',
-      status: 'waiting',
-      allergy: 'Aspirin',
-      history: 'Thoái hóa khớp gối',
-    },
-    {
-      id: 4,
-      name: 'Phạm Hồng Diệu',
-      dob: '1995-01-18',
-      gender: 'Nữ',
-      phone: '0933456789',
-      stt: 4,
-      time: '09:30',
-      reason: 'Ho kéo dài, sốt nhẹ',
-      status: 'waiting',
-      allergy: 'Không',
-      history: 'Không',
-    },
-    {
-      id: 5,
-      name: 'Hoàng Đức Phúc',
-      dob: '2000-09-30',
-      gender: 'Nam',
-      phone: '0977888999',
-      stt: 5,
-      time: '10:00',
-      reason: 'Kiểm tra sức khỏe tổng quát',
-      status: 'waiting',
-      allergy: 'Sulfa',
-      history: 'Không',
-    },
-  ],
-  services: [
-    {
-      id: 1,
-      code: 'XN_CBC',
-      name: 'Tổng phân tích tế bào máu ngoại vi (CBC)',
-      price: 150000,
-      type: 'Xét nghiệm',
-      dept: 'P.103 Xét nghiệm',
-    },
-    {
-      id: 2,
-      code: 'XN_SHM',
-      name: 'Sinh hóa máu cơ bản (Glucose, Men gan, Thận)',
-      price: 220000,
-      type: 'Xét nghiệm',
-      dept: 'P.103 Xét nghiệm',
-    },
-    {
-      id: 3,
-      code: 'SA_OB',
-      name: 'Siêu âm ổ bụng tổng quát màu',
-      price: 250000,
-      type: 'Siêu âm',
-      dept: 'P.201 Siêu âm',
-    },
-    {
-      id: 4,
-      code: 'SA_TIM',
-      name: 'Siêu âm tim Doppler màu thành ngực',
-      price: 450000,
-      type: 'Siêu âm',
-      dept: 'P.202 Siêu âm Tim',
-    },
-    {
-      id: 5,
-      code: 'XQ_NGUC',
-      name: 'Chụp X-quang ngực thẳng kỹ thuật số (DR)',
-      price: 180000,
-      type: 'X-Quang',
-      dept: 'P.105 X-quang',
-    },
-    {
-      id: 6,
-      code: 'XQ_CS',
-      name: 'Chụp X-quang cột sống thắt lưng thẳng/nghiêng',
-      price: 240000,
-      type: 'X-Quang',
-      dept: 'P.105 X-quang',
-    },
-    {
-      id: 7,
-      code: 'ECG_12',
-      name: 'Điện tim 12 chuyển đạo (ECG)',
-      price: 120000,
-      type: 'Điện tim',
-      dept: 'P.104 Thăm dò chức năng',
-    },
-    {
-      id: 8,
-      code: 'NS_DD',
-      name: 'Nội soi dạ dày - tá tràng gây mê',
-      price: 1200000,
-      type: 'Nội soi',
-      dept: 'TT Nội soi tiêu hóa',
-    },
-    {
-      id: 9,
-      code: 'NS_DT',
-      name: 'Nội soi đại trực tràng toàn bộ gây mê',
-      price: 1800000,
-      type: 'Nội soi',
-      dept: 'TT Nội soi tiêu hóa',
-    },
-  ],
-  medicines: [
-    {
-      id: 1,
-      code: 'TH_OMEP_20',
-      name: 'Omeprazol 20mg',
-      active: 'Omeprazole',
-      unit: 'Viên',
-      price: 2500,
-      group: 'Tiêu hóa',
-      usage: 'Uống trước bữa ăn sáng 30 phút',
-    },
-    {
-      id: 2,
-      code: 'TH_DOMP_10',
-      name: 'Domperidon 10mg',
-      active: 'Domperidone',
-      unit: 'Viên',
-      price: 1500,
-      group: 'Tiêu hóa',
-      usage: 'Uống trước ăn 15 phút khi đầy bụng',
-    },
-    {
-      id: 3,
-      code: 'TH_PARA_500',
-      name: 'Paracetamol 500mg',
-      active: 'Paracetamol',
-      unit: 'Viên',
-      price: 1000,
-      group: 'Giảm đau hạ sốt',
-      usage: 'Uống sau ăn khi đau hoặc sốt > 38.5°C',
-    },
-    {
-      id: 4,
-      code: 'TH_AMOX_500',
-      name: 'Amoxicillin 500mg',
-      active: 'Amoxicillin',
-      unit: 'Viên',
-      price: 3000,
-      group: 'Kháng sinh',
-      usage: 'Uống sau ăn no, đủ liệu trình 7 ngày',
-    },
-    {
-      id: 5,
-      code: 'TH_LOSA_50',
-      name: 'Losartan 50mg',
-      active: 'Losartan potassium',
-      unit: 'Viên',
-      price: 4000,
-      group: 'Tim mạch',
-      usage: 'Uống 1 viên vào buổi sáng mỗi ngày',
-    },
-    {
-      id: 6,
-      code: 'TH_DICL_50',
-      name: 'Diclofenac 50mg',
-      active: 'Diclofenac sodium',
-      unit: 'Viên',
-      price: 2000,
-      group: 'Kháng viêm',
-      usage: 'Uống sau ăn no kèm nhiều nước',
-    },
-    {
-      id: 7,
-      code: 'TH_CETI_10',
-      name: 'Cetirizin 10mg',
-      active: 'Cetirizine HCl',
-      unit: 'Viên',
-      price: 1800,
-      group: 'Dị ứng',
-      usage: 'Uống 1 viên buổi tối trước khi đi ngủ',
-    },
-    {
-      id: 8,
-      code: 'TH_VITB_COMP',
-      name: 'Vitamin B Complex',
-      active: 'Vitamin B1, B6, B12',
-      unit: 'Viên',
-      price: 1200,
-      group: 'Bổ thần kinh',
-      usage: 'Uống sau bữa ăn sáng',
-    },
-  ],
-  appointments: [
-    {
-      id: 1,
-      patient: 'Nguyễn Văn An',
-      doctor: 'TS.BS Trần Thị Minh',
-      specialty: 'Nội khoa',
-      date: '2026-09-13',
-      time: '08:00',
-      status: 'confirmed',
-      code: 'LH-20260913-001',
-    },
-    {
-      id: 2,
-      patient: 'Trần Thị Bích',
-      doctor: 'TS.BS Trần Thị Minh',
-      specialty: 'Nội khoa',
-      date: '2026-09-13',
-      time: '08:30',
-      status: 'confirmed',
-      code: 'LH-20260913-002',
-    },
-    {
-      id: 3,
-      patient: 'Lê Minh Cường',
-      doctor: 'PGS.TS Lê Hoàng Nam',
-      specialty: 'Cơ xương khớp',
-      date: '2026-09-13',
-      time: '09:00',
-      status: 'checked-in',
-      code: 'LH-20260913-003',
-    },
-    {
-      id: 4,
-      patient: 'Phạm Hồng Diệu',
-      doctor: 'TS.BS Trần Thị Minh',
-      specialty: 'Nội khoa',
-      date: '2026-09-14',
-      time: '09:30',
-      status: 'pending',
-      code: 'LH-20260914-001',
-    },
-    {
-      id: 5,
-      patient: 'Hoàng Đức Phúc',
-      doctor: 'BS.CKI Phạm Thu Hà',
-      specialty: 'Nhi khoa',
-      date: '2026-09-15',
-      time: '10:00',
-      status: 'pending',
-      code: 'LH-20260915-001',
-    },
-  ],
-};
+const SPECIALTY_OPTIONS = [
+  'Đa khoa',
+  'Nhi khoa',
+  'Tim mạch',
+  'Da liễu',
+  'Xương khớp',
+  'Tai mũi họng',
+  'Mắt',
+  'Thần kinh',
+  'Sản phụ khoa',
+  'Nha khoa',
+].map(s => ({ value: s, label: s }));
 
-// ─── Application State ───
-const AppState = {
+const SERVICE_TYPE_OPTIONS = [
+  { value: 'LAB_TEST', label: 'Xét nghiệm (LAB_TEST)' },
+  { value: 'IMAGING', label: 'Chẩn đoán hình ảnh (IMAGING)' },
+  { value: 'ECG', label: 'Điện tim (ECG)' },
+  { value: 'ENDOSCOPY', label: 'Nội soi (ENDOSCOPY)' },
+  { value: 'OTHER', label: 'Dịch vụ khác (OTHER)' },
+];
+
+const MEDICINE_UNIT_OPTIONS = ['viên', 'nang', 'gói', 'chai', 'tuýp', 'lọ', 'ống', 'ml', 'mg'].map(
+  u => ({ value: u, label: u }),
+);
+
+function normalizeMedicineUnit(unit) {
+  const normalized = String(unit || '')
+    .trim()
+    .toLowerCase();
+  return MEDICINE_UNIT_OPTIONS.find(u => u.value === normalized)?.value || 'viên';
+}
+
+function createEmptySessionSlices() {
+  const today = getClinicToday();
+  const monthStart = `${today.slice(0, 7)}-01`;
+  return {
+    patient: {
+      profile: null,
+      appointments: [],
+      appointmentsList: {
+        items: [],
+        pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+        statusFilter: '',
+        page: 1,
+      },
+    },
+    receptionist: {
+      appointments: [],
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      filters: { query: '', date: today, status: '', page: 1 },
+      patients: [],
+      patientsPagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+      patientSearch: '',
+      patientPage: 1,
+    },
+    doctor: {
+      profile: null,
+      queueDate: today,
+      queueData: null,
+      activeExamId: null,
+      activeExamKind: 'exam',
+      activeExam: null,
+      clsOrders: [],
+      clsResults: [],
+      prescription: null,
+      icd10: [],
+      autoSaveText: 'Tự động lưu nháp: Sẵn sàng',
+      scheduleDate: today,
+      schedules: [],
+    },
+    technician: {
+      items: [],
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      filters: { serviceType: '', status: '', date: '', search: '', page: 1 },
+    },
+    cashier: {
+      invoices: [],
+      pagination: { page: 1, limit: 15, total: 0, totalPages: 1 },
+      filters: { keyword: '', status: '', page: 1 },
+      activeInvoiceId: null,
+      activeInvoiceDetail: null,
+      paymentMethod: 'CASH',
+      cashReceived: '',
+      paymentReference: '',
+    },
+    pharmacist: {
+      items: [],
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      filters: { status: '', keyword: '', page: 1 },
+      sseStatus: 'connecting',
+    },
+    admin: {
+      tab: 'overview',
+      overviewFilters: { period: 'day', from: monthStart, to: today },
+      overview: null,
+      doctors: [],
+      allDoctors: [],
+      doctorsPagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      doctorsPage: 1,
+      scheduleDoctorId: '',
+      scheduleDate: today,
+      schedules: [],
+      services: [],
+      servicesPagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      servicesPage: 1,
+      medicines: [],
+      medicinesPagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+      medicinesPage: 1,
+    },
+  };
+}
+
+export const AppState = {
   currentView: 'landing',
   currentRole: null,
   currentUser: null,
+  authMode: 'login',
+  afterLogin: null,
+  publicDoctors: [],
+  lastCreatedAppointment: null,
+  sseController: null,
+  isLoggingOut: false,
   booking: {
     step: 1,
     specialty: null,
-    doctor: null,
-    date: null,
+    doctorId: null,
+    date: getClinicToday(),
+    scheduleId: null,
     time: null,
     reason: '',
+    slots: [],
   },
-  examination: {
-    selectedPatient: null,
-    prescriptions: [],
-    clsOrders: [],
-  },
+  loading: {},
+  errors: {},
+  ...createEmptySessionSlices(),
 };
 
-// ─── Router ───
-function navigate(view, role = null) {
+function resetSessionState() {
+  AppState.isLoggingOut = false;
+  stopPharmacySse();
+  clearTimeout(autoSaveTimer);
+  Object.assign(AppState, createEmptySessionSlices());
+  AppState.currentUser = null;
+  AppState.currentRole = null;
+  AppState.afterLogin = null;
+  AppState.authMode = 'login';
+  AppState.lastCreatedAppointment = null;
+  UIState.fields = {};
+}
+
+/* ============================================================
+   HASH ROUTER & VIEW NAVIGATION
+   ============================================================ */
+
+function buildHash(view, params = {}) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+  }
+  const qs = sp.toString();
+  return `#${view}${qs ? `?${qs}` : ''}`;
+}
+
+function parseHash() {
+  const raw = (window.location.hash || '').replace(/^#/, '');
+  if (!raw) return { view: 'landing', params: {} };
+  const [view, qs] = raw.split('?');
+  const params = Object.fromEntries(new URLSearchParams(qs || ''));
+  return { view: view || 'landing', params };
+}
+
+function stopPharmacySse() {
+  if (AppState.sseController) {
+    AppState.sseController.abort();
+    AppState.sseController = null;
+  }
+}
+
+export function navigate(view, role = null, params = {}, { updateHash = true } = {}) {
+  const protectedSections = [
+    'patient',
+    'receptionist',
+    'doctor',
+    'technician',
+    'cashier',
+    'pharmacist',
+    'admin',
+  ];
   const section = view.split('-')[0];
-  if (['patient', 'doctor', 'receptionist', 'admin'].includes(section)) {
+
+  if (protectedSections.includes(section)) {
     if (!AppState.currentUser) {
       AppState.afterLogin = view;
       view = 'login';
@@ -379,882 +268,2618 @@ function navigate(view, role = null) {
       return;
     }
   }
+
+  if (view !== 'pharmacist-dashboard') {
+    stopPharmacySse();
+  }
+
+  if (params.id && view === 'cashier-invoice') {
+    AppState.cashier.activeInvoiceId = params.id;
+  }
+  if (params.id && view === 'doctor-examination') {
+    AppState.doctor.activeExamId = params.id;
+    AppState.doctor.activeExamKind = params.kind || 'exam';
+  }
+
   if (role) AppState.currentRole = role;
   AppState.currentView = view;
+
+  if (updateHash) {
+    const targetHash = buildHash(view, params);
+    if (window.location.hash !== targetHash) {
+      history.replaceState(null, '', targetHash);
+    }
+  }
+
   render();
+  loadViewData(view, params);
   window.scrollTo(0, 0);
 }
 
-// ─── Main Render ───
-function render() {
+/* ============================================================
+   MAIN RENDER
+   ============================================================ */
+
+export function render() {
   capturePresentationState();
   const app = document.getElementById('app');
-  let html = '';
+  if (!app) return;
 
+  let html = '';
   switch (AppState.currentView) {
     case 'landing':
-      html = renderLanding();
+      html = renderLanding(AppState);
       break;
     case 'login':
-      html = renderLogin();
+      html = renderLogin(AppState);
       break;
     case 'patient-dashboard':
-      html = renderDashboardLayout('patient', renderPatientDashboard());
+      html = renderDashboardLayout(AppState, 'patient', renderPatientDashboard(AppState));
       break;
     case 'patient-booking':
-      html = renderDashboardLayout('patient', renderPatientBooking());
+      html = renderDashboardLayout(AppState, 'patient', renderPatientBooking(AppState));
       break;
     case 'patient-appointments':
-      html = renderDashboardLayout('patient', renderPatientAppointments());
+      html = renderDashboardLayout(AppState, 'patient', renderPatientAppointments(AppState));
       break;
-    case 'doctor-dashboard':
-      html = renderDashboardLayout('doctor', renderDoctorDashboard());
-      break;
-    case 'doctor-examination':
-      html = renderDashboardLayout('doctor', renderDoctorExamination());
+    case 'patient-profile':
+      html = renderDashboardLayout(AppState, 'patient', renderPatientProfile(AppState));
       break;
     case 'receptionist-dashboard':
-      html = renderDashboardLayout('receptionist', renderReceptionistDashboard());
+      html = renderDashboardLayout(AppState, 'receptionist', renderReceptionistDashboard(AppState));
       break;
-    case 'receptionist-billing':
-      html = renderDashboardLayout('receptionist', renderReceptionistBilling());
+    case 'receptionist-patients':
+      html = renderDashboardLayout(AppState, 'receptionist', renderReceptionistPatients(AppState));
+      break;
+    case 'doctor-dashboard':
+      html = renderDashboardLayout(AppState, 'doctor', renderDoctorDashboard(AppState));
+      break;
+    case 'doctor-examination':
+      html = renderDashboardLayout(AppState, 'doctor', renderDoctorExamination(AppState));
+      break;
+    case 'doctor-schedules':
+      html = renderDashboardLayout(AppState, 'doctor', renderDoctorSchedules(AppState));
+      break;
+    case 'technician-dashboard':
+      html = renderDashboardLayout(AppState, 'technician', renderTechnicianDashboard(AppState));
+      break;
+    case 'cashier-dashboard':
+      html = renderDashboardLayout(AppState, 'cashier', renderCashierDashboard(AppState));
+      break;
+    case 'cashier-invoice':
+      html = renderDashboardLayout(AppState, 'cashier', renderCashierInvoice(AppState));
+      break;
+    case 'pharmacist-dashboard':
+      html = renderDashboardLayout(AppState, 'pharmacist', renderPharmacistDashboard(AppState));
       break;
     case 'admin-dashboard':
-      html = renderDashboardLayout('admin', renderAdminDashboard());
+      html = renderDashboardLayout(AppState, 'admin', renderAdminDashboard(AppState));
       break;
     default:
-      html = renderLanding();
+      html = renderLanding(AppState);
   }
 
   app.innerHTML = html;
-  attachEventListeners();
-}
-
-function switchAdminTab(tab) {
-  AppState.adminTab = tab;
-  render();
-}
-
-function selectSpecialty(id) {
-  AppState.booking.specialty = id;
-  render();
-}
-
-function selectDoctor(id) {
-  AppState.booking.doctor = id;
-  render();
-}
-
-function selectDate(date) {
-  AppState.booking.date = date;
-}
-
-function selectTime(time) {
-  AppState.booking.time = time;
-  render();
-}
-
-function bookingNext() {
-  if (AppState.booking.step === 1 && !AppState.booking.specialty) {
-    showToast('Vui lòng chọn chuyên khoa!', 'warning');
-    return;
-  }
-  if (AppState.booking.step === 2 && !AppState.booking.doctor) {
-    showToast('Vui lòng chọn bác sĩ!', 'warning');
-    return;
-  }
-  if (AppState.booking.step === 3) {
-    const dateInput = document.getElementById('bookingDate');
-    if (dateInput) AppState.booking.date = dateInput.value;
-    const reasonInput = document.getElementById('bookingReason');
-    if (reasonInput) AppState.booking.reason = reasonInput.value;
-    if (!AppState.booking.time) {
-      showToast('Vui lòng chọn khung giờ khám!', 'warning');
-      return;
+  enhancePresentation(AppState, () => {
+    const h = document.getElementById('vitalHeight')?.value;
+    const w = document.getElementById('vitalWeight')?.value;
+    const bmiEl = document.getElementById('bmiBadge');
+    if (bmiEl && (h || w)) {
+      const info = computeBmiDisplay(h, w);
+      bmiEl.className = `badge badge-${info.tone}`;
+      bmiEl.textContent = info.text;
     }
+  });
+  syncRevenueChartScroll();
+}
+
+/* ============================================================
+   ASYNC DATA LOADERS BY VIEW
+   ============================================================ */
+
+async function ensurePublicDoctors(force = false) {
+  if (!force && AppState.publicDoctors.length > 0) return AppState.publicDoctors;
+  AppState.loading.landing = true;
+  AppState.errors.landing = null;
+  try {
+    const resp = await apiRequest('/doctors', { query: { page: 1, limit: 100 }, auth: false });
+    const { items } = normalizePaginated(resp);
+    AppState.publicDoctors = items;
+    return items;
+  } catch (err) {
+    AppState.errors.landing = err.message;
+    return [];
+  } finally {
+    AppState.loading.landing = false;
+    if (AppState.currentView === 'landing' || AppState.currentView === 'patient-booking') render();
   }
-  AppState.booking.step++;
+}
+
+async function loadPatientDashboard() {
+  AppState.loading.patientDashboard = true;
+  try {
+    const [aptsResp, meData] = await Promise.all([
+      apiRequest('/appointments/my', { query: { page: 1, limit: 50 } }),
+      apiData('/patients/me').catch(() => null),
+    ]);
+    AppState.patient.appointments = normalizePaginated(aptsResp).items;
+    if (meData) AppState.patient.profile = meData;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.patientDashboard = false;
+    if (AppState.currentView === 'patient-dashboard') render();
+  }
+}
+
+async function loadPatientAppointments() {
+  AppState.loading.patientAppointments = true;
+  const list = AppState.patient.appointmentsList;
+  try {
+    const resp = await apiRequest('/appointments/my', {
+      query: { page: list.page, limit: 10, status: list.statusFilter },
+    });
+    const norm = normalizePaginated(resp);
+    list.items = norm.items;
+    list.pagination = norm.pagination;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.patientAppointments = false;
+    if (AppState.currentView === 'patient-appointments') render();
+  }
+}
+
+async function loadPatientProfile() {
+  AppState.loading.patientProfile = true;
+  try {
+    AppState.patient.profile = await apiData('/patients/me');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.patientProfile = false;
+    if (AppState.currentView === 'patient-profile') render();
+  }
+}
+
+async function loadBookingSlots() {
+  const { doctorId, date } = AppState.booking;
+  if (!doctorId) return;
+  const targetDate = date || getClinicToday();
+  AppState.booking.date = targetDate;
+  AppState.loading.bookingSlots = true;
   render();
-}
-
-function bookingPrev() {
-  if (AppState.booking.step > 1) {
-    AppState.booking.step--;
-    render();
+  try {
+    const data = await apiData(`/doctors/${doctorId}/available-slots`, {
+      query: { date: targetDate },
+      auth: false,
+    });
+    AppState.booking.slots = Array.isArray(data) ? data : [];
+  } catch (err) {
+    AppState.booking.slots = [];
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.bookingSlots = false;
+    if (AppState.currentView === 'patient-booking') render();
   }
 }
 
-function confirmBooking() {
-  const spec = MOCK_DATA.specialties.find(s => s.id === AppState.booking.specialty);
-  const doc = MOCK_DATA.doctors.find(d => d.id === AppState.booking.doctor);
-  const nextId = MOCK_DATA.appointments.length + 1;
-  const newCode = `LH-20260914-${String(nextId).padStart(3, '0')}`;
-  const newSTT = nextId;
-
-  const newApt = {
-    id: nextId,
-    patient: 'Nguyễn Văn An',
-    doctor: doc ? doc.name : 'TS.BS Trần Thị Minh',
-    specialty: spec ? spec.name : 'Nội khoa',
-    date: AppState.booking.date || new Date().toISOString().split('T')[0],
-    time: AppState.booking.time || '08:30',
-    status: 'confirmed',
-    code: newCode,
-    stt: newSTT,
-    room: doc?.id === 3 ? 'Phòng 305' : 'Phòng 201',
-    reason: AppState.booking.reason || 'Khám tổng quát',
-  };
-
-  // Thêm vào danh sách lịch hẹn thực tế của hệ thống
-  MOCK_DATA.appointments.unshift(newApt);
-  AppState.lastCreatedAppointment = newApt;
-
-  // Chuyển sang bước 5 hiển thị phiếu khám
-  AppState.booking.step = 5;
-  render();
-  showToast(
-    `🎉 Đặt lịch thành công! Số thứ tự của bạn là #${String(newSTT).padStart(2, '0')}`,
-    'success',
-  );
-}
-
-async function cancelPatientAppointment(id) {
-  const apt = MOCK_DATA.appointments.find(a => a.id === id);
-  if (apt) {
-    if (
-      await confirmAction(
-        'Hủy lịch hẹn?',
-        `Lịch hẹn ${apt.code} với ${apt.doctor} sẽ được hủy.`,
-        'Hủy lịch hẹn',
-      )
-    ) {
-      apt.status = 'cancelled';
-      render();
-      showToast(`Đã hủy lịch hẹn ${apt.code}. Đã giải phóng slot khám.`, 'warning');
-    }
+async function loadReceptionistAppointments() {
+  AppState.loading.receptionistApts = true;
+  const filters = AppState.receptionist.filters;
+  try {
+    const trimmed = String(filters.query || '').trim();
+    const resp = trimmed
+      ? await apiRequest('/reception/appointments/today', {
+          query: {
+            query: trimmed,
+            date: filters.date || getClinicToday(),
+            status: filters.status,
+            page: filters.page,
+            limit: 20,
+          },
+        })
+      : await apiRequest('/appointments', {
+          query: {
+            date: filters.date || getClinicToday(),
+            status: filters.status,
+            page: filters.page,
+            limit: 20,
+          },
+        });
+    const norm = normalizePaginated(resp);
+    AppState.receptionist.appointments = norm.items;
+    AppState.receptionist.pagination = norm.pagination;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.receptionistApts = false;
+    if (AppState.currentView === 'receptionist-dashboard') render();
   }
 }
 
-function viewQrSlip(code) {
-  const apt = MOCK_DATA.appointments.find(a => a.code === code);
-  if (apt) {
-    AppState.lastCreatedAppointment = apt;
-    AppState.booking.step = 5;
-    navigate('patient-booking', 'patient');
-  }
-}
-
-function selectPatient(id) {
-  AppState.examination.selectedPatient = id;
-  navigate('doctor-examination', 'doctor');
-}
-
-function selectPayment(el) {
-  document.querySelectorAll('.payment-method').forEach(e => e.classList.remove('selected'));
-  el.classList.add('selected');
-}
-
-function calcChange() {
-  const received = parseInt(document.getElementById('cashReceived')?.value.replace(/,/g, '') || 0);
-  const total = 718300;
-  const change = received - total;
-  const el = document.getElementById('changeAmount');
-  if (el) {
-    el.textContent =
-      change >= 0
-        ? `${change.toLocaleString()} VNĐ`
-        : `Còn thiếu: ${Math.abs(change).toLocaleString()} VNĐ`;
-    el.style.color = change >= 0 ? 'var(--success)' : 'var(--danger)';
-  }
-}
-
-// ─── Toast Notification ───
-function showToast(message, type = 'info') {
-  const container = document.getElementById('toastContainer') || createToastContainer();
-  const toast = document.createElement('div');
-  toast.className = `toast ${type}`;
-  const symbol = document.createElement('span');
-  symbol.innerHTML = icon(
-    type === 'success'
-      ? 'circle-check'
-      : type === 'error'
-        ? 'circle-x'
-        : type === 'warning'
-          ? 'triangle-alert'
-          : 'info',
-  );
-  const text = document.createElement('span');
-  text.textContent = message.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').trim();
-  toast.append(symbol, text);
-  container.appendChild(toast);
-  lucide.createIcons({ root: toast });
-  setTimeout(() => toast.remove(), 3500);
-}
-
-function createToastContainer() {
-  const container = document.createElement('div');
-  container.id = 'toastContainer';
-  container.className = 'toast-container';
-  document.body.appendChild(container);
-  return container;
-}
-
-// ─── Utilities ───
-function formatDate(dateStr) {
-  if (!dateStr) return 'N/A';
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-function formatCurrency(amount) {
-  return amount.toLocaleString('vi-VN') + ' VNĐ';
-}
-
-// ─── Event Listeners ───
-function attachEventListeners() {
-  enhancePresentation();
-}
-
-// ─── Quick Booking Shortcuts ───
-function quickStartBooking() {
-  AppState.booking = {
-    step: 1,
-    specialty: null,
-    doctor: null,
-    date: null,
-    time: null,
-    reason: '',
-  };
-  navigate('patient-booking', 'patient');
-}
-
-function quickBookSpecialty(specialtyId) {
-  AppState.booking = {
-    step: 2,
-    specialty: specialtyId,
-    doctor: null,
-    date: null,
-    time: null,
-    reason: '',
-  };
-  navigate('patient-booking', 'patient');
-  const specName = MOCK_DATA.specialties.find(s => s.id === specialtyId)?.name;
-  showToast(`Đã chọn chuyên khoa: ${specName}. Mời chọn Bác sĩ.`, 'info');
-}
-
-function quickBookDoctor(doctorId) {
-  const doc = MOCK_DATA.doctors.find(d => d.id === doctorId);
-  AppState.booking = {
-    step: 3,
-    specialty: doc ? doc.specialty : 1,
-    doctor: doctorId,
-    date: new Date().toISOString().split('T')[0],
-    time: null,
-    reason: '',
-  };
-  navigate('patient-booking', 'patient');
-  showToast(`Đã chọn ${doc?.name}. Mời chọn ngày & khung giờ.`, 'info');
-}
-
-// ─── Receptionist & Billing Logic ───
-function handleQuickCheckIn() {
-  const input = document.getElementById('quickCheckInInput');
-  const query = input?.value.trim().toUpperCase();
-  if (!query) {
-    showToast('Vui lòng nhập mã lịch hẹn hoặc số điện thoại!', 'warning');
-    return;
-  }
-
-  const apt = MOCK_DATA.appointments.find(a => a.code === query || a.code.includes(query));
-  if (apt) {
-    if (apt.status === 'checked-in') {
-      showToast(`Bệnh nhân ${apt.patient} (${apt.code}) đã check-in trước đó rồi!`, 'info');
-      return;
-    }
-    apt.status = 'checked-in';
-
-    // Thêm vào hàng đợi khám của Bác sĩ nếu chưa có
-    if (!MOCK_DATA.patients.find(p => p.name === apt.patient)) {
-      MOCK_DATA.patients.push({
-        id: MOCK_DATA.patients.length + 1,
-        name: apt.patient,
-        dob: '1992-05-10',
-        gender: 'Nam',
-        phone: '0912345678',
-        stt: apt.stt || MOCK_DATA.patients.length + 1,
-        time: apt.time,
-        reason: apt.reason || 'Khám tổng quát',
-        status: 'waiting',
-        allergy: 'Không',
-        history: 'Bình thường',
-      });
-    }
-
-    render();
-    showToast(
-      `🎯 Check-in thành công cho ${apt.patient} (${apt.code})! Đã chuyển vào hàng đợi phòng khám.`,
-      'success',
-    );
-  } else {
-    showToast(`Không tìm thấy mã lịch hẹn [${query}]. Vui lòng kiểm tra lại!`, 'error');
-  }
-}
-
-function checkInAppointmentById(id) {
-  const apt = MOCK_DATA.appointments.find(a => a.id === id);
-  if (apt) {
-    apt.status = 'checked-in';
-    // Đẩy vào danh sách chờ khám của Bác sĩ
-    if (!MOCK_DATA.patients.find(p => p.name === apt.patient)) {
-      MOCK_DATA.patients.push({
-        id: MOCK_DATA.patients.length + 1,
-        name: apt.patient,
-        dob: '1992-05-10',
-        gender: 'Nam',
-        phone: '0912345678',
-        stt: apt.stt || MOCK_DATA.patients.length + 1,
-        time: apt.time,
-        reason: apt.reason || 'Khám theo lịch hẹn',
-        status: 'waiting',
-        allergy: 'Không',
-        history: 'Bình thường',
-      });
-    }
-    render();
-    showToast(
-      `Đã Check-in thành công cho ${apt.patient}! Số thứ tự #${String(apt.stt || id).padStart(2, '0')}`,
-      'success',
-    );
-  }
-}
-
-function openBillingForPatient(name, doctor, code) {
-  AppState.activeBillingPatient = { name, doctor, code };
-  AppState.billingPaymentMethod = 'cash';
-  navigate('receptionist-billing', 'receptionist');
-}
-
-function selectBillingMethod(method) {
-  AppState.billingPaymentMethod = method;
-  render();
-}
-
-function confirmBillingPayment() {
-  const patient = AppState.activeBillingPatient?.name || 'Bệnh nhân';
-  const aptCode = AppState.activeBillingPatient?.code;
-  if (aptCode) {
-    const apt = MOCK_DATA.appointments.find(a => a.code === aptCode);
-    if (apt) apt.status = 'completed';
-  }
-  const clsTotal = (AppState.examination.clsOrders || []).reduce(
-    (sum, item) => sum + item.price,
-    0,
-  );
-  const medTotal = (AppState.examination.prescriptions || []).reduce(
-    (sum, item) => sum + item.price,
-    0,
-  );
-  const grandTotal = 200000 + clsTotal + medTotal;
-  showToast(
-    `🎉 Thu ngân đã xác nhận thanh toán thành công ${grandTotal.toLocaleString()} VNĐ cho ${patient}! Trạng thái hóa đơn: PAID. Đang in biên lai...`,
-    'success',
-  );
-  setTimeout(() => {
-    navigate('receptionist-dashboard', 'receptionist');
-  }, 1200);
-}
-
-async function openWalkInModal() {
-  const values = await requestForm({
-    title: 'Tiếp nhận bệnh nhân vãng lai',
-    confirmLabel: 'Tiếp nhận',
-    fields: [
-      { name: 'name', label: 'Họ và tên bệnh nhân', required: true, placeholder: 'Nhập họ và tên' },
-      { name: 'phone', label: 'Số điện thoại', type: 'tel', placeholder: 'Nhập số điện thoại' },
-      {
-        name: 'spec',
-        label: 'Chuyên khoa',
-        value: '1',
-        options: [
-          { value: '1', label: 'Nội khoa' },
-          { value: '2', label: 'Nhi khoa' },
-          { value: '3', label: 'Cơ xương khớp' },
-        ],
+async function loadReceptionistPatients() {
+  AppState.loading.receptionistPatients = true;
+  try {
+    const resp = await apiRequest('/patients', {
+      query: {
+        search: AppState.receptionist.patientSearch.trim(),
+        page: AppState.receptionist.patientPage,
+        limit: 10,
       },
-    ],
-  });
-  if (!values) return;
-  const { name, phone, spec } = values;
-
-  const nextId = MOCK_DATA.appointments.length + 1;
-  const newApt = {
-    id: nextId,
-    patient: name,
-    doctor: 'TS.BS Trần Thị Minh',
-    specialty: spec === '2' ? 'Nhi khoa' : spec === '3' ? 'Cơ xương khớp' : 'Nội khoa',
-    date: new Date().toISOString().split('T')[0],
-    time: 'Hiện tại',
-    status: 'checked-in',
-    code: `VL-${Date.now().toString().slice(-4)}`,
-    stt: nextId,
-    room: 'Phòng 201',
-    reason: 'Khám vãng lai không đặt trước',
-  };
-
-  MOCK_DATA.appointments.unshift(newApt);
-  MOCK_DATA.patients.push({
-    id: MOCK_DATA.patients.length + 1,
-    name: name,
-    dob: '1995-08-20',
-    gender: 'Nam',
-    phone: phone || '0988112233',
-    stt: nextId,
-    time: 'Hiện tại',
-    reason: 'Khám vãng lai',
-    status: 'waiting',
-    allergy: 'Không',
-    history: 'Không',
-  });
-
-  render();
-  showToast(
-    `Đã tiếp nhận bệnh nhân vãng lai: ${name} (STT #${String(nextId).padStart(2, '0')})`,
-    'success',
-  );
-}
-
-function filterReceptionistApt(query) {
-  const q = query.toLowerCase();
-  const rows = document.querySelectorAll('#receptionistAptTbody tr');
-  rows.forEach(r => {
-    const text = r.textContent.toLowerCase();
-    r.style.display = text.includes(q) ? '' : 'none';
-  });
-}
-
-// ─── Doctor Examination Logic ───
-function callNextPatient() {
-  const waiting = MOCK_DATA.patients.filter(p => p.status === 'waiting');
-  if (waiting.length > 0) {
-    const nextPatient = waiting[0];
-    AppState.examination.selectedPatient = nextPatient.id;
-    navigate('doctor-examination', 'doctor');
-    showToast(
-      `📢 Đang gọi bệnh nhân: ${nextPatient.name} (STT #${String(nextPatient.stt || 1).padStart(2, '0')}) vào phòng 201`,
-      'info',
-    );
-  } else {
-    showToast('Hiện tại không còn bệnh nhân nào đang chờ trong hàng đợi!', 'info');
+    });
+    const norm = normalizePaginated(resp);
+    AppState.receptionist.patients = norm.items;
+    AppState.receptionist.patientsPagination = norm.pagination;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.receptionistPatients = false;
+    if (AppState.currentView === 'receptionist-patients') render();
   }
 }
 
-function selectPatientForExam(id) {
-  AppState.examination.selectedPatient = id;
-  const p = MOCK_DATA.patients.find(pt => pt.id === id);
-  navigate('doctor-examination', 'doctor');
-  showToast(`Đã mở hồ sơ khám cho bệnh nhân ${p?.name}`, 'info');
-}
-
-// ─── Bắt đầu khám bệnh (chuyển sang IN_PROGRESS) ───
-function startPatientExamination(patientId) {
-  const p = MOCK_DATA.patients.find(pt => pt.id === patientId) || MOCK_DATA.patients[0];
-  p.status = 'in_progress';
-
-  // Đồng bộ appointment
-  const apt = MOCK_DATA.appointments.find(a => a.patient === p.name);
-  if (apt) apt.status = 'in_progress';
-
-  showToast(`🩺 Đã bắt đầu khám cho bệnh nhân ${p.name}!`, 'success');
-  render();
-}
-
-// ─── Cơ chế Auto-save Draft (Lưu nháp tự động sau 1.2s người dùng ngừng gõ) ───
-let autoSaveTimeout = null;
-
-function handleAutoSaveDraft(patientId) {
-  const statusEl = document.getElementById('autoSaveText');
-  const indicatorEl = document.getElementById('autoSaveIndicator');
-  if (statusEl) {
-    statusEl.textContent = 'Đang lưu nháp...';
-    if (indicatorEl) indicatorEl.style.color = '#f59e0b';
+async function resolveCurrentDoctorProfile() {
+  if (AppState.currentUser?.doctor?.id) {
+    AppState.doctor.profile = AppState.currentUser.doctor;
+    return AppState.doctor.profile;
   }
+  if (AppState.doctor.profile?.id) return AppState.doctor.profile;
+  const doctors = await ensurePublicDoctors(true);
+  const found = doctors.find(d => d.userId === AppState.currentUser?.id || d.user?.id === AppState.currentUser?.id);
+  if (found) AppState.doctor.profile = found;
+  return found || null;
+}
 
-  clearTimeout(autoSaveTimeout);
-  autoSaveTimeout = setTimeout(() => {
-    const draftData = {
-      patientId,
-      pulse: document.getElementById('vitalPulse')?.value,
-      bp: document.getElementById('vitalBP')?.value,
-      temp: document.getElementById('vitalTemp')?.value,
-      height: document.getElementById('vitalHeight')?.value,
-      weight: document.getElementById('vitalWeight')?.value,
-      spo2: document.getElementById('vitalSpo2')?.value,
-      reason: document.getElementById('examReason')?.value,
-      history: document.getElementById('examHistory')?.value,
-      symptoms: document.getElementById('examSymptoms')?.value,
-      prelimDiagnosis: document.getElementById('examPrelimDiagnosis')?.value,
-      diagnosis: document.getElementById('examDiagnosis')?.value,
-      icd10: document.getElementById('examIcd10')?.value,
-      notes: document.getElementById('examNotes')?.value,
-      followUp: document.getElementById('examFollowUp')?.value,
-      savedAt: new Date().toLocaleTimeString('vi-VN'),
-    };
+async function loadDoctorQueue() {
+  AppState.loading.doctorQueue = true;
+  try {
+    const data = await apiData('/examinations/queue', {
+      query: { date: AppState.doctor.queueDate || getClinicToday() },
+    });
+    AppState.doctor.queueData = data;
+    if (data?.doctor?.id) AppState.doctor.profile = { ...AppState.doctor.profile, ...data.doctor };
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.doctorQueue = false;
+    if (AppState.currentView === 'doctor-dashboard') render();
+  }
+}
 
+async function loadDoctorSchedules() {
+  AppState.loading.doctorSchedules = true;
+  try {
+    const doc = await resolveCurrentDoctorProfile();
+    if (!doc?.id) {
+      AppState.doctor.schedules = [];
+      return;
+    }
+    const baseDate = AppState.doctor.scheduleDate || getClinicToday();
+    const data = await apiData(`/doctors/${doc.id}/schedules`, {
+      query: { from: baseDate, to: addDaysClinicDate(baseDate, 14) },
+    });
+    AppState.doctor.schedules = Array.isArray(data) ? data : [];
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.doctorSchedules = false;
+    if (AppState.currentView === 'doctor-schedules') render();
+  }
+}
+
+async function loadDoctorExamination(id, kind = 'exam') {
+  if (!id) {
+    // Fallback: check currentInProgress from queue
     try {
-      localStorage.setItem(`medicare_draft_exam_${patientId}`, JSON.stringify(draftData));
-    } catch (e) {
-      console.warn('Không thể lưu nháp vào localStorage:', e);
+      const q = await apiData('/examinations/queue', { query: { date: getClinicToday() } });
+      if (q?.currentInProgress?.id) {
+        id = q.currentInProgress.id;
+        kind = 'appointment';
+      }
+    } catch {
+      /* Ignore */
     }
+  }
+  if (!id) return;
 
-    if (statusEl) {
-      statusEl.textContent = `Đã tự động lưu nháp lúc ${draftData.savedAt}`;
-      if (indicatorEl) indicatorEl.style.color = '#4ade80';
-    }
-  }, 1200);
-}
+  AppState.loading.doctorExam = true;
+  try {
+    const exam =
+      kind === 'appointment'
+        ? await apiData(`/examinations/appointment/${id}`)
+        : await apiData(`/examinations/${id}`);
+    AppState.doctor.activeExam = exam;
+    AppState.doctor.activeExamId = exam.id;
+    AppState.doctor.activeExamKind = 'exam';
+    delete UIState.fields[exam.id];
 
-function triggerManualSaveDraft(patientId) {
-  handleAutoSaveDraft(patientId);
-  showToast('💾 Đã lưu nháp hồ sơ khám bệnh thành công!', 'info');
-}
+    const [ordersData, resultsData, presData, icdData] = await Promise.all([
+      apiData(`/service-orders/examination/${exam.id}`).catch(() => null),
+      apiData(`/service-orders/examination/${exam.id}/results`).catch(() => null),
+      exam.prescription?.id
+        ? apiData(`/prescriptions/examination/${exam.id}`).catch(() => exam.prescription || null)
+        : Promise.resolve(exam.prescription || null),
+      AppState.doctor.icd10.length
+        ? Promise.resolve({ items: AppState.doctor.icd10 })
+        : apiData('/prescriptions/icd10', { query: { limit: 50 } }).catch(() => ({ items: [] })),
+    ]);
 
-function calculateBMI() {
-  const heightCm = parseFloat(document.getElementById('vitalHeight')?.value || 0);
-  const weightKg = parseFloat(document.getElementById('vitalWeight')?.value || 0);
-  const badge = document.getElementById('bmiBadge');
-  if (heightCm > 0 && weightKg > 0 && badge) {
-    const heightM = heightCm / 100;
-    const bmi = (weightKg / (heightM * heightM)).toFixed(1);
-    let category = 'Bình thường';
-    let colorClass = 'badge-success';
-    if (bmi < 18.5) {
-      category = 'Nhẹ cân';
-      colorClass = 'badge-warning';
-    } else if (bmi >= 25) {
-      category = 'Thừa cân / Tiền béo phì';
-      colorClass = 'badge-danger';
-    }
-    badge.className = `badge ${colorClass}`;
-    badge.textContent = `BMI: ${bmi} (${category})`;
+    AppState.doctor.clsOrders = ordersData?.orders || exam.serviceOrders || [];
+    AppState.doctor.clsResults = resultsData?.results || [];
+    AppState.doctor.prescription = presData || exam.prescription || null;
+    if (icdData?.items) AppState.doctor.icd10 = icdData.items;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.doctorExam = false;
+    if (AppState.currentView === 'doctor-examination') render();
   }
 }
 
-async function openAddClsModal() {
-  const availableServices = MOCK_DATA.services;
-  const values = await requestForm({
-    title: 'Thêm chỉ định cận lâm sàng',
-    confirmLabel: 'Thêm chỉ định',
-    fields: [
-      {
-        name: 'service',
-        label: 'Dịch vụ',
-        value: '1',
-        options: availableServices.map((s, i) => ({
-          value: i + 1,
-          label: `${s.name} · ${money(s.price)} · ${s.dept}`,
-        })),
+async function loadTechnicianQueue() {
+  AppState.loading.techQueue = true;
+  const f = AppState.technician.filters;
+  try {
+    const resp = await apiRequest('/service-orders/technician/queue', {
+      query: {
+        serviceType: f.serviceType,
+        status: f.status,
+        date: f.date,
+        search: String(f.search || '').trim(),
+        page: f.page,
+        limit: 20,
       },
-    ],
+    });
+    const norm = normalizePaginated(resp);
+    AppState.technician.items = norm.items;
+    AppState.technician.pagination = norm.pagination;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.techQueue = false;
+    if (AppState.currentView === 'technician-dashboard') render();
+  }
+}
+
+async function loadCashierInvoices() {
+  AppState.loading.cashierList = true;
+  const f = AppState.cashier.filters;
+  try {
+    const resp = await apiRequest('/invoices', {
+      query: {
+        keyword: String(f.keyword || '').trim(),
+        status: f.status,
+        page: f.page,
+        limit: 15,
+      },
+    });
+    const norm = normalizePaginated(resp);
+    AppState.cashier.invoices = norm.items;
+    AppState.cashier.pagination = norm.pagination;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.cashierList = false;
+    if (AppState.currentView === 'cashier-dashboard') render();
+  }
+}
+
+async function loadCashierInvoiceDetail(invoiceId) {
+  if (!invoiceId) return;
+  AppState.loading.cashierDetail = true;
+  try {
+    const detail = await apiData(`/invoices/${invoiceId}`);
+    AppState.cashier.activeInvoiceId = invoiceId;
+    AppState.cashier.activeInvoiceDetail = detail;
+    const due = Math.max(
+      0,
+      Number(
+        detail?.breakdown?.summary?.collectedAmount ??
+          Number(detail?.invoice?.totalAmount || 0) - Number(detail?.invoice?.prepaidAmount || 0),
+      ),
+    );
+    AppState.cashier.cashReceived = String(due);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.cashierDetail = false;
+    if (AppState.currentView === 'cashier-invoice') render();
+  }
+}
+
+let pharmacyQueueInFlight = null;
+
+async function prepareLogout() {
+  AppState.isLoggingOut = true;
+  stopPharmacySse();
+  clearTimeout(autoSaveTimer);
+  if (pharmacyQueueInFlight) {
+    await Promise.race([
+      pharmacyQueueInFlight.catch(() => {}),
+      new Promise(resolve => setTimeout(resolve, 1500)),
+    ]);
+  }
+}
+
+async function loadPharmacyQueue({ silent = false } = {}) {
+  if (AppState.isLoggingOut || !AppState.currentUser) return;
+  if (!silent) AppState.loading.pharmacyQueue = true;
+  const f = AppState.pharmacist.filters;
+  const reqPromise = apiRequest('/invoices/pharmacy/queue', {
+    query: {
+      status: f.status,
+      keyword: String(f.keyword || '').trim(),
+      page: f.page,
+      limit: 20,
+    },
   });
-  if (!values) return;
-  const choice = values.service;
-
-  const index = parseInt(choice) - 1;
-  if (index >= 0 && index < availableServices.length) {
-    const selectedSvc = availableServices[index];
-    AppState.examination.clsOrders.push({
-      id: selectedSvc.id,
-      code: selectedSvc.code,
-      name: selectedSvc.name,
-      price: selectedSvc.price,
-      type: selectedSvc.type,
-      status: 'ORDERED', // Mặc định là ORDERED (Đã chỉ định)
-      result: null,
-    });
-    render();
-    showToast(
-      `Đã chỉ định: ${selectedSvc.name} (150,000 đ) • Đã đồng bộ vào viện phí tạm tính!`,
-      'success',
-    );
+  pharmacyQueueInFlight = reqPromise;
+  try {
+    const resp = await reqPromise;
+    if (AppState.isLoggingOut) return;
+    const norm = normalizePaginated(resp);
+    AppState.pharmacist.items = norm.items;
+    AppState.pharmacist.pagination = norm.pagination;
+  } catch (err) {
+    if (!silent && !AppState.isLoggingOut) showToast(err.message, 'error');
+  } finally {
+    if (pharmacyQueueInFlight === reqPromise) {
+      pharmacyQueueInFlight = null;
+    }
+    AppState.loading.pharmacyQueue = false;
+    if (!AppState.isLoggingOut && AppState.currentView === 'pharmacist-dashboard') render();
   }
 }
 
-function payClsOrder(index) {
-  const cls = AppState.examination.clsOrders[index];
-  if (cls) {
-    cls.status = 'PAID';
-    render();
-    showToast(
-      `💳 Đã xác nhận thu tiền cho dịch vụ: ${cls.name}! Trạng thái chuyển sang PAID.`,
-      'success',
-    );
-  }
-}
-
-async function enterClsResult(index) {
-  const cls = AppState.examination.clsOrders[index];
-  if (cls) {
-    const defaultConclusion =
-      cls.type === 'Xét nghiệm'
-        ? 'Tăng nhẹ bạch cầu đa nhân trung tính nghi ngờ nhiễm trùng cấp'
-        : cls.type === 'Siêu âm'
-          ? 'Hình thái gan mật tụy lách 2 thận bình thường, không có dịch tự do'
-          : 'Hình ảnh tim phổi trong giới hạn bình thường';
-
-    const values = await requestForm({
-      title: 'Kết quả cận lâm sàng',
-      description: cls.name,
-      confirmLabel: 'Lưu kết quả',
-      fields: [
-        {
-          name: 'conclusion',
-          label: 'Mô tả & kết luận',
-          type: 'textarea',
-          value: cls.conclusion || defaultConclusion,
-        },
-      ],
-    });
-    const conclusion = values ? values.conclusion : null;
-    if (conclusion !== null) {
-      cls.conclusion = conclusion;
-      cls.status = 'COMPLETED';
-
-      // Tạo mẫu chỉ số kèm khoảng tham chiếu
-      if (!cls.indicators || cls.indicators.length === 0) {
-        if (cls.type === 'Xét nghiệm') {
-          cls.indicators = [
-            {
-              name: 'Số lượng Hồng cầu (RBC)',
-              value: '4.8',
-              unit: 'T/L',
-              normalRange: '4.0 - 5.5',
-              isAbnormal: false,
-            },
-            {
-              name: 'Số lượng Bạch cầu (WBC)',
-              value: '11.8',
-              unit: 'G/L',
-              normalRange: '4.0 - 10.0',
-              isAbnormal: true,
-            },
-            {
-              name: 'Huyết sắc tố (Hb)',
-              value: '140',
-              unit: 'g/L',
-              normalRange: '120 - 165',
-              isAbnormal: false,
-            },
-          ];
-        } else {
-          cls.indicators = [
-            {
-              name: 'Cấu trúc hình thái giải phẫu',
-              value: 'Bình thường',
-              unit: '',
-              normalRange: 'Bình thường',
-              isAbnormal: false,
-            },
-            {
-              name: 'Tổn thương khu trú / Dịch',
-              value: 'Không phát hiện',
-              unit: '',
-              normalRange: 'Âm tính',
-              isAbnormal: false,
-            },
-          ];
+function ensurePharmacySse() {
+  if (AppState.isLoggingOut || !AppState.currentUser || AppState.sseController) return;
+  const controller = new AbortController();
+  AppState.sseController = controller;
+  subscribeSseWithAuth('/invoices/pharmacy/events', {
+    signal: controller.signal,
+    onStatus: status => {
+      if (AppState.isLoggingOut || controller.signal.aborted) return;
+      AppState.pharmacist.sseStatus = status;
+      if (AppState.currentView === 'pharmacist-dashboard') {
+        const indicator = document.querySelector('.live-indicator');
+        if (indicator) {
+          indicator.className = `live-indicator ${status}`;
+          const label = indicator.querySelector('span:last-child');
+          if (label) {
+            label.textContent =
+              status === 'connected'
+                ? 'SSE Realtime: Đang kết nối trực tuyến'
+                : status === 'reconnecting'
+                  ? 'SSE Realtime: Đang tự kết nối lại...'
+                  : 'SSE Realtime: Ngắt kết nối';
+          }
         }
       }
-
-      if (!cls.attachments || cls.attachments.length === 0) {
-        cls.attachments = [
-          'https://images.unsplash.com/photo-1579154204601-01588f351e67?w=600&auto=format&fit=crop&q=60',
-        ];
+    },
+    onEvent: eventName => {
+      if (
+        AppState.isLoggingOut ||
+        controller.signal.aborted ||
+        !AppState.currentUser ||
+        AppState.sseController !== controller
+      ) {
+        return;
       }
+      if (eventName === 'pharmacy.queue.changed' && AppState.currentView === 'pharmacist-dashboard') {
+        loadPharmacyQueue({ silent: true });
+        showToast('Cập nhật đơn thuốc mới từ quầy Thu ngân.', 'info');
+      }
+    },
+  });
+}
 
-      render();
-      showToast(
-        `✅ Kỹ thuật viên đã cập nhật kết quả CLS thành công! Bác sĩ có thể xem ngay trên màn hình.`,
-        'success',
-      );
+async function loadAdminOverview() {
+  AppState.loading.adminOverview = true;
+  const f = AppState.admin.overviewFilters;
+  try {
+    const query = { period: f.period };
+    if (f.from && f.to) {
+      query.from = f.from;
+      query.to = f.to;
     }
+    AppState.admin.overview = await apiData('/dashboard/overview', { query });
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.adminOverview = false;
+    if (AppState.currentView === 'admin-dashboard') render();
   }
 }
 
-async function removeClsOrder(index) {
-  const cls = AppState.examination.clsOrders[index];
-  if (cls && cls.status === 'PAID') {
-    if (
-      !(await confirmAction(
-        'Hủy chỉ định đã thu tiền?',
-        'Dịch vụ này đã thu tiền. Chi phí tạm tính sẽ được cập nhật sau khi hủy.',
-        'Hủy chỉ định',
-      ))
-    ) {
-      return;
-    }
+async function loadAdminDoctors() {
+  AppState.loading.adminDoctors = true;
+  try {
+    const resp = await apiRequest('/doctors', {
+      query: { page: AppState.admin.doctorsPage, limit: 20 },
+    });
+    const norm = normalizePaginated(resp);
+    AppState.admin.doctors = norm.items;
+    AppState.admin.doctorsPagination = norm.pagination;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.adminDoctors = false;
+    if (AppState.currentView === 'admin-dashboard') render();
   }
-  const removed = AppState.examination.clsOrders.splice(index, 1);
-  render();
-  showToast(`Đã xóa chỉ định: ${removed[0]?.name}. Đã cập nhật lại viện phí tạm tính.`, 'warning');
 }
 
-async function openAddMedicineModal() {
-  const patient = MOCK_DATA.patients.find(
-    p => p.id === (AppState.examination.selectedPatient || 1),
-  );
-  if (patient && patient.isLocked) {
-    showToast('Hồ sơ bệnh án đã hoàn tất và bị khóa. Không thể thêm thuốc!', 'error');
+async function loadAdminSchedules() {
+  try {
+    if (AppState.admin.allDoctors.length === 0) {
+      const resp = await apiRequest('/doctors', { query: { page: 1, limit: 100 } });
+      AppState.admin.allDoctors = normalizePaginated(resp).items;
+    }
+    if (!AppState.admin.scheduleDoctorId && AppState.admin.allDoctors[0]?.id) {
+      AppState.admin.scheduleDoctorId = AppState.admin.allDoctors[0].id;
+    }
+    const docId = AppState.admin.scheduleDoctorId;
+    if (!docId) return;
+    const baseDate = AppState.admin.scheduleDate || getClinicToday();
+    const data = await apiData(`/doctors/${docId}/schedules`, {
+      query: { from: baseDate, to: addDaysClinicDate(baseDate, 7) },
+    });
+    AppState.admin.schedules = Array.isArray(data) ? data : [];
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    if (AppState.currentView === 'admin-dashboard') render();
+  }
+}
+
+async function loadAdminServices() {
+  AppState.loading.adminServices = true;
+  try {
+    const resp = await apiRequest('/service-orders/catalog', {
+      query: { page: AppState.admin.servicesPage, limit: 20 },
+    });
+    const norm = normalizePaginated(resp);
+    AppState.admin.services = norm.items;
+    AppState.admin.servicesPagination = norm.pagination;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.adminServices = false;
+    if (AppState.currentView === 'admin-dashboard') render();
+  }
+}
+
+async function loadAdminMedicines() {
+  AppState.loading.adminMedicines = true;
+  try {
+    const resp = await apiRequest('/prescriptions/medicines', {
+      query: { page: AppState.admin.medicinesPage, limit: 20 },
+    });
+    const norm = normalizePaginated(resp);
+    AppState.admin.medicines = norm.items;
+    AppState.admin.medicinesPagination = norm.pagination;
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.adminMedicines = false;
+    if (AppState.currentView === 'admin-dashboard') render();
+  }
+}
+
+function loadAdminTabData() {
+  const isAdmin = AppState.currentUser?.role === 'ADMIN';
+  const tab = isAdmin ? AppState.admin.tab : 'overview';
+  if (tab === 'overview') loadAdminOverview();
+  else if (tab === 'doctors') loadAdminDoctors();
+  else if (tab === 'schedules') loadAdminSchedules();
+  else if (tab === 'services') loadAdminServices();
+  else if (tab === 'medicines') loadAdminMedicines();
+}
+
+function loadViewData(view, params = {}) {
+  switch (view) {
+    case 'landing':
+      ensurePublicDoctors();
+      break;
+    case 'patient-dashboard':
+      loadPatientDashboard();
+      break;
+    case 'patient-booking':
+      ensurePublicDoctors().then(() => {
+        if (AppState.booking.step === 3 && AppState.booking.doctorId) loadBookingSlots();
+      });
+      break;
+    case 'patient-appointments':
+      loadPatientAppointments();
+      break;
+    case 'patient-profile':
+      loadPatientProfile();
+      break;
+    case 'receptionist-dashboard':
+      loadReceptionistAppointments();
+      break;
+    case 'receptionist-patients':
+      loadReceptionistPatients();
+      break;
+    case 'doctor-dashboard':
+      loadDoctorQueue();
+      break;
+    case 'doctor-schedules':
+      loadDoctorSchedules();
+      break;
+    case 'doctor-examination':
+      loadDoctorExamination(params.id || AppState.doctor.activeExamId, params.kind || AppState.doctor.activeExamKind);
+      break;
+    case 'technician-dashboard':
+      loadTechnicianQueue();
+      break;
+    case 'cashier-dashboard':
+      loadCashierInvoices();
+      break;
+    case 'cashier-invoice':
+      loadCashierInvoiceDetail(params.id || AppState.cashier.activeInvoiceId);
+      break;
+    case 'pharmacist-dashboard':
+      loadPharmacyQueue();
+      ensurePharmacySse();
+      break;
+    case 'admin-dashboard':
+      loadAdminTabData();
+      break;
+  }
+}
+
+/* ============================================================
+   BUSINESS ACTIONS (PATIENT, DOCTOR, TECH, RECEPTION, CASHIER, PHARMACY, ADMIN)
+   ============================================================ */
+
+async function confirmPatientBooking() {
+  const b = AppState.booking;
+  const reason = String(b.reason || '').trim();
+  if (!b.doctorId || !b.scheduleId || !b.date || !b.time) {
+    showToast('Vui lòng chọn đầy đủ bác sĩ, ngày và khung giờ khám.', 'warning');
     return;
   }
+  if (reason.length < 5) {
+    showToast('Vui lòng nhập triệu chứng / lý do khám ít nhất 5 ký tự.', 'warning');
+    return;
+  }
+  AppState.loading.bookingSubmit = true;
+  render();
+  try {
+    const created = await apiData('/appointments', {
+      method: 'POST',
+      body: {
+        doctorId: b.doctorId,
+        scheduleId: b.scheduleId,
+        appointmentDate: b.date,
+        appointmentTime: formatTime(b.time),
+        chiefComplaint: reason,
+        type: 'ONLINE',
+      },
+    });
+    AppState.lastCreatedAppointment = created;
+    AppState.booking.step = 5;
+    showToast(`Đặt lịch thành công! Mã lịch hẹn: ${created.bookingCode}`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    AppState.loading.bookingSubmit = false;
+    render();
+  }
+}
 
-  const meds = MOCK_DATA.medicines;
-  const values = await requestForm({
-    title: 'Thêm thuốc vào đơn',
-    confirmLabel: 'Thêm thuốc',
+async function openRescheduleDialog(appointmentId) {
+  const apt =
+    AppState.patient.appointmentsList.items.find(a => a.id === appointmentId) ||
+    AppState.patient.appointments.find(a => a.id === appointmentId);
+  if (!apt) return;
+
+  const today = getClinicToday();
+  const initialDate = apt.appointmentDate >= today ? String(apt.appointmentDate).slice(0, 10) : today;
+  const doctorId = apt.doctorId || apt.doctor?.id;
+
+  const loadSlotsIntoSelect = async (dateStr, selectEl, errorEl) => {
+    selectEl.innerHTML = '<option value="">Đang tải khung giờ trống...</option>';
+    try {
+      const slots = await apiData(`/doctors/${doctorId}/available-slots`, {
+        query: { date: dateStr },
+        auth: false,
+      });
+      const available = (slots || []).filter(s => Number(s.remainingSlots ?? 1) > 0);
+      if (available.length === 0) {
+        selectEl.innerHTML = '<option value="">Không có khung giờ trống ngày này</option>';
+      } else {
+        selectEl.innerHTML = available
+          .map(
+            s =>
+              `<option value="${escapeHtml(s.id)}|${escapeHtml(formatTime(s.startTime))}">${escapeHtml(formatTime(s.startTime))} - ${escapeHtml(formatTime(s.endTime))} (Còn ${s.remainingSlots} chỗ)</option>`,
+          )
+          .join('');
+      }
+    } catch (err) {
+      selectEl.innerHTML = '<option value="">Lỗi tải khung giờ</option>';
+      if (errorEl) {
+        errorEl.textContent = err.message;
+        errorEl.hidden = false;
+      }
+    }
+  };
+
+  const result = await requestForm({
+    title: 'Dời lịch hẹn khám',
+    description: `Mã lịch hẹn: ${apt.bookingCode} · Bác sĩ ${apt.doctor?.fullName || ''}`,
+    confirmLabel: 'Xác nhận dời lịch',
+    fields: [
+      { name: 'newDate', label: 'Ngày khám mới', type: 'date', value: initialDate, min: today, required: true },
+      {
+        name: 'slotChoice',
+        label: 'Khung giờ trống mới',
+        options: [{ value: '', label: 'Đang tải...' }],
+        required: true,
+      },
+      { name: 'reason', label: 'Lý do dời lịch (tùy chọn)', type: 'textarea', maxlength: 500 },
+    ],
+    onMount: (_dialog, form, errorEl) => {
+      const dateInput = form.querySelector('[name="newDate"]');
+      const slotSelect = form.querySelector('[name="slotChoice"]');
+      loadSlotsIntoSelect(dateInput.value, slotSelect, errorEl);
+      dateInput.addEventListener('change', () => {
+        if (dateInput.value) loadSlotsIntoSelect(dateInput.value, slotSelect, errorEl);
+      });
+    },
+    onSubmit: async values => {
+      if (!values.slotChoice || !values.slotChoice.includes('|')) {
+        throw new Error('Vui lòng chọn khung giờ trống hợp lệ.');
+      }
+      const [newScheduleId, newTime] = values.slotChoice.split('|');
+      await apiData(`/appointments/${appointmentId}/reschedule`, {
+        method: 'PATCH',
+        body: {
+          newScheduleId,
+          newDate: values.newDate,
+          newTime,
+          ...(values.reason?.trim() ? { reason: values.reason.trim() } : {}),
+        },
+      });
+      return true;
+    },
+  });
+
+  if (result) {
+    showToast('Đã dời lịch hẹn thành công.', 'success');
+    loadPatientAppointments();
+  }
+}
+
+async function handleCancelAppointment(appointmentId) {
+  const apt =
+    AppState.patient.appointmentsList.items.find(a => a.id === appointmentId) ||
+    AppState.patient.appointments.find(a => a.id === appointmentId);
+  const res = await requestForm({
+    title: 'Hủy lịch hẹn khám?',
+    description: apt
+      ? `Lịch hẹn ${apt.bookingCode} (${formatDate(apt.appointmentDate)} ${formatTime(apt.appointmentTime)}) sẽ bị hủy.`
+      : 'Lịch hẹn sẽ bị hủy và giải phóng slot.',
+    confirmLabel: 'Xác nhận hủy lịch',
+    danger: true,
     fields: [
       {
-        name: 'medicine',
-        label: 'Thuốc',
-        onChange: (value, form) => {
-          const usage = form.elements.usage;
-          if (!usage.dataset.edited) usage.value = meds[Number(value) - 1]?.usage || '';
-        },
-        value: '1',
-        options: meds.map((m, i) => ({
-          value: i + 1,
-          label: `${m.name} · ${m.active} · ${money(m.price)}/${m.unit}`,
-        })),
-      },
-      { name: 'qty', label: 'Tổng số lượng', type: 'number', value: '14', min: 1, required: true },
-      ...[
-        ['morning', 'Sáng', '1'],
-        ['noon', 'Trưa', '0'],
-        ['afternoon', 'Chiều', '0'],
-        ['evening', 'Tối', '1'],
-      ].map(([name, label, value]) => ({
-        name,
-        label: `Liều ${label.toLowerCase()}`,
-        value,
-        type: 'number',
-        min: 0,
-        step: 'any',
-        compact: true,
-      })),
-      {
-        name: 'usage',
-        label: 'Cách dùng',
+        name: 'cancellationReason',
+        label: 'Lý do hủy lịch (tối thiểu 3 ký tự)',
         type: 'textarea',
-        placeholder: 'Theo hướng dẫn sử dụng của thuốc',
+        minlength: 3,
+        maxlength: 500,
+        required: true,
+        placeholder: 'VD: Bận công việc đột xuất, muốn đặt ngày khác',
       },
     ],
+    onSubmit: async values => {
+      await apiData(`/appointments/${appointmentId}/cancel`, {
+        method: 'PATCH',
+        body: { cancellationReason: values.cancellationReason.trim() },
+      });
+      return true;
+    },
   });
-  if (!values) return;
-  const choice = values.medicine;
 
-  const index = parseInt(choice) - 1;
-  if (index >= 0 && index < meds.length) {
-    const med = meds[index];
-    const qtyStr = values.qty;
-    const qty = parseInt(qtyStr) || 14;
+  if (res) {
+    showToast('Đã hủy lịch hẹn và giải phóng khung giờ.', 'warning');
+    loadPatientAppointments();
+  }
+}
 
-    const morning = values.morning || '1';
-    const noon = values.noon || '0';
-    const afternoon = values.afternoon || '0';
-    const evening = values.evening || '1';
-    const usage = values.usage || med.usage || 'Uống sau bữa ăn no với nhiều nước';
+async function openAppointmentResultModal(appointmentId) {
+  try {
+    const exam = await apiData(`/examinations/appointment/${appointmentId}`);
+    const [clsData, presData] = await Promise.all([
+      apiData(`/service-orders/examination/${exam.id}/results`).catch(() => null),
+      exam.prescription?.id
+        ? apiData(`/prescriptions/examination/${exam.id}`).catch(() => exam.prescription || null)
+        : Promise.resolve(exam.prescription || null),
+    ]);
 
-    const doseDetail = `Sáng: ${morning} • Trưa: ${noon} • Chiều: ${afternoon} • Tối: ${evening} (${med.unit})`;
+    const results = clsData?.results || [];
+    const pres = presData || exam.prescription || null;
+    const invoiceId =
+      exam.appointment?.invoice?.id ||
+      AppState.patient.appointments.find(a => a.id === appointmentId)?.invoice?.id ||
+      AppState.patient.appointmentsList.items.find(a => a.id === appointmentId)?.invoice?.id ||
+      null;
 
-    AppState.examination.prescriptions.push({
-      id: med.id,
-      code: med.code,
-      name: med.name,
-      active: med.active,
-      unit: med.unit,
-      qty: qty,
-      unitPrice: med.price,
-      price: med.price * qty,
-      morning: parseFloat(morning) || 0,
-      noon: parseFloat(noon) || 0,
-      afternoon: parseFloat(afternoon) || 0,
-      evening: parseFloat(evening) || 0,
-      doseDetail: doseDetail,
-      dose: doseDetail,
-      usage: usage,
+    const bodyHtml = /* HTML */ `
+      <div class="stack">
+        <div>
+          <h3>Chẩn đoán &amp; Sinh hiệu</h3>
+          <dl class="summary-list">
+            ${summaryLine('Bác sĩ khám', exam.doctor?.fullName || exam.doctor?.user?.fullName || 'N/A')}
+            ${summaryLine('Chẩn đoán xác định', exam.diagnosis || exam.preliminaryDiagnosis || 'Đang cập nhật')}
+            ${exam.icd10Code ? summaryLine('Mã ICD-10', `${exam.icd10Code} ${exam.icd10Description || ''}`) : ''}
+            ${summaryLine('Sinh hiệu', `Mạch: ${exam.heartRate || '--'} · HA: ${exam.bloodPressure || '--'} · Nhiệt: ${exam.temperature || '--'}°C · SpO2: ${exam.spo2 || '--'}% · BMI: ${exam.bmi || '--'}`)}
+            ${exam.treatmentPlan ? summaryLine('Hướng xử trí', exam.treatmentPlan) : ''}
+            ${exam.followUpDate ? summaryLine('Hẹn tái khám', formatDate(exam.followUpDate)) : ''}
+            ${exam.followUpNotes ? summaryLine('Lời dặn bác sĩ', exam.followUpNotes) : ''}
+          </dl>
+        </div>
+
+        <div>
+          <h3>Kết quả Cận Lâm Sàng (${results.length})</h3>
+          ${
+            results.length
+              ? results
+                  .map(
+                    r => `<div class="card-surface" style="margin-bottom:10px;padding:14px;">
+                      <div class="section-heading wrap" style="margin-bottom:8px;">
+                        <strong>${escapeHtml(r.serviceName)}</strong>
+                        ${r.hasAbnormal ? badge('Có chỉ số bất thường', 'danger') : badge('Hoàn tất', 'success')}
+                      </div>
+                      ${r.conclusion ? `<p class="small"><strong>Kết luận:</strong> ${escapeHtml(r.conclusion)}</p>` : ''}
+                      ${
+                        (r.indicators || []).length
+                          ? table(
+                              ['Chỉ số', 'Kết quả', 'Đơn vị', 'Tham chiếu'],
+                              r.indicators
+                                .map(
+                                  ind => `<tr class="${ind.isAbnormal ? 'abnormal-row' : ''}">
+                                    <td>${escapeHtml(ind.name)}</td>
+                                    <td><strong>${escapeHtml(ind.value)}</strong></td>
+                                    <td>${escapeHtml(ind.unit || '-')}</td>
+                                    <td>${escapeHtml(ind.normalRange || '-')}</td>
+                                  </tr>`,
+                                )
+                                .join(''),
+                            )
+                          : ''
+                      }
+                    </div>`,
+                  )
+                  .join('')
+              : `<p class="muted small">Không có chỉ định cận lâm sàng.</p>`
+          }
+        </div>
+
+        <div>
+          <h3>Đơn thuốc</h3>
+          ${
+            pres?.details?.length
+              ? table(
+                  ['Tên thuốc', 'SL', 'Liều 4 buổi (S-Tr-Ch-T)', 'Cách dùng'],
+                  pres.details
+                    .map(
+                      d => `<tr>
+                        <td><strong>${escapeHtml(d.medicineName)}</strong></td>
+                        <td>${escapeHtml(d.quantity)} ${escapeHtml(d.unit || '')}</td>
+                        <td>${d.morningDose ?? 0} - ${d.noonDose ?? 0} - ${d.afternoonDose ?? 0} - ${d.eveningDose ?? 0}</td>
+                        <td>${escapeHtml(d.usageInstructions || '')}</td>
+                      </tr>`,
+                    )
+                    .join(''),
+                )
+              : `<p class="muted small">Không có đơn thuốc.</p>`
+          }
+        </div>
+      </div>
+    `;
+
+    const footerHtml = invoiceId
+      ? `<button type="button" class="btn btn-primary" data-modal-pdf="${escapeHtml(invoiceId)}">Tải hóa đơn PDF</button>`
+      : '';
+
+    await openDetailDialog({
+      title: 'Kết quả khám bệnh & Đơn thuốc',
+      subtitle: `Mã lịch hẹn: ${exam.appointment?.bookingCode || ''}`,
+      bodyHtml,
+      footerHtml,
+      onMount: dialog => {
+        dialog.querySelector('[data-modal-pdf]')?.addEventListener('click', async () => {
+          try {
+            await downloadPdfBlob(`/invoices/${invoiceId}/print?format=pdf`, `hoa-don-${invoiceId}.pdf`);
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      },
+    });
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function openChangePasswordModal() {
+  const res = await requestForm({
+    title: 'Đổi mật khẩu tài khoản',
+    confirmLabel: 'Cập nhật mật khẩu',
+    fields: [
+      { name: 'currentPassword', label: 'Mật khẩu hiện tại', type: 'password', required: true },
+      {
+        name: 'newPassword',
+        label: 'Mật khẩu mới',
+        type: 'password',
+        minlength: 6,
+        maxlength: 50,
+        required: true,
+        hint: '6-50 ký tự, có chữ hoa, chữ thường và chữ số.',
+      },
+      { name: 'confirmPassword', label: 'Nhập lại mật khẩu mới', type: 'password', required: true },
+    ],
+    onSubmit: async values => {
+      if (values.newPassword !== values.confirmPassword) {
+        throw new Error('Mật khẩu xác nhận chưa khớp.');
+      }
+      const result = await apiData('/auth/change-password', {
+        method: 'POST',
+        body: {
+          currentPassword: values.currentPassword,
+          newPassword: values.newPassword,
+          confirmPassword: values.confirmPassword,
+        },
+      });
+      if (result?.tokens?.accessToken) {
+        saveAuthTokens(result.tokens);
+      }
+      return true;
+    },
+  });
+  if (res) showToast('Đổi mật khẩu thành công.', 'success');
+}
+
+/* ── Doctor Auto-Save & Clinical Actions ── */
+let autoSaveTimer = null;
+
+function collectExamDraftPayload() {
+  const numOrUndef = id => {
+    const raw = document.getElementById(id)?.value;
+    if (raw === undefined || raw === '') return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  const intOrUndef = (id, allowZero = false) => {
+    const raw = document.getElementById(id)?.value;
+    if (raw === undefined || raw === '') return undefined;
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && (allowZero ? n >= 0 : n > 0) ? n : undefined;
+  };
+  const strOrUndef = id => {
+    const val = document.getElementById(id)?.value?.trim();
+    return val ? val : undefined;
+  };
+
+  const payload = {
+    heartRate: intOrUndef('vitalPulse'),
+    bloodPressure: strOrUndef('vitalBP'),
+    temperature: numOrUndef('vitalTemp'),
+    height: numOrUndef('vitalHeight'),
+    weight: numOrUndef('vitalWeight'),
+    spo2: intOrUndef('vitalSpo2', true),
+    respiratoryRate: intOrUndef('vitalRespRate'),
+    chiefComplaintDetail: strOrUndef('examReason'),
+    medicalHistory: strOrUndef('examHistory'),
+    clinicalNotes: strOrUndef('examSymptoms'),
+    preliminaryDiagnosis: strOrUndef('examPrelimDiagnosis'),
+    diagnosis: strOrUndef('examDiagnosis'),
+    icd10Code: strOrUndef('examIcd10'),
+    icd10Description: strOrUndef('examIcd10Desc'),
+    treatmentPlan: strOrUndef('examTreatmentPlan'),
+    followUpDate: strOrUndef('examFollowUp'),
+    followUpNotes: strOrUndef('examFollowUpNotes'),
+  };
+
+  return Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== undefined));
+}
+
+async function saveExamDraftNow(examId, { showSuccessToast = false, throwOnError = false } = {}) {
+  if (!examId || AppState.isLoggingOut || !AppState.currentUser) return;
+  const payload = collectExamDraftPayload();
+  if (Object.keys(payload).length === 0) return;
+
+  const statusText = document.getElementById('autoSaveText');
+  if (statusText) statusText.textContent = 'Đang lưu nháp lên hệ thống...';
+
+  try {
+    const updated = await apiData(`/examinations/${examId}/draft`, {
+      method: 'PATCH',
+      body: payload,
+    });
+    if (updated) {
+      AppState.doctor.activeExam = { ...AppState.doctor.activeExam, ...updated };
+    }
+    const timeLabel = new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+    AppState.doctor.autoSaveText = `Đã lưu nháp lúc ${timeLabel}`;
+    if (statusText) statusText.textContent = AppState.doctor.autoSaveText;
+    if (showSuccessToast) showToast('Đã lưu nháp hồ sơ khám bệnh.', 'success');
+  } catch (err) {
+    AppState.doctor.autoSaveText = `Lỗi lưu nháp: ${err.message}`;
+    if (statusText) statusText.textContent = AppState.doctor.autoSaveText;
+    if (showSuccessToast) showToast(err.message, 'error');
+    if (throwOnError) throw err;
+  }
+}
+
+function scheduleExamAutoSave(examId) {
+  const h = document.getElementById('vitalHeight')?.value;
+  const w = document.getElementById('vitalWeight')?.value;
+  const bmiEl = document.getElementById('bmiBadge');
+  if (bmiEl) {
+    const info = computeBmiDisplay(h, w);
+    bmiEl.className = `badge badge-${info.tone}`;
+    bmiEl.textContent = info.text;
+  }
+  const icdInput = document.getElementById('examIcd10');
+  const icdDescInput = document.getElementById('examIcd10Desc');
+  if (icdInput && icdDescInput && document.activeElement === icdInput) {
+    const matched = AppState.doctor.icd10.find(i => i.code === icdInput.value.trim().toUpperCase());
+    if (matched) icdDescInput.value = matched.name;
+  }
+
+  const statusText = document.getElementById('autoSaveText');
+  if (statusText) statusText.textContent = 'Đang chờ lưu nháp...';
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => saveExamDraftNow(examId), 1200);
+}
+
+async function openAddClsModal(examId) {
+  try {
+    const resp = await apiRequest('/service-orders/catalog', { query: { isActive: 'true', limit: 100 } });
+    const services = normalizePaginated(resp).items;
+    if (services.length === 0) {
+      showToast('Danh mục dịch vụ CLS đang trống.', 'warning');
+      return;
+    }
+
+    const res = await requestForm({
+      title: 'Thêm chỉ định Cận Lâm Sàng',
+      confirmLabel: 'Chỉ định dịch vụ',
+      fields: [
+        {
+          name: 'serviceId',
+          label: 'Chọn dịch vụ kỹ thuật',
+          required: true,
+          value: services[0].id,
+          options: services.map(s => ({
+            value: s.id,
+            label: `${s.name} · ${money(s.price)} · ${s.department || s.serviceType}`,
+          })),
+        },
+        { name: 'notes', label: 'Ghi chú lâm sàng cho KTV', type: 'textarea', maxlength: 500 },
+      ],
+      onSubmit: async values => {
+        const svc = services.find(s => s.id === values.serviceId);
+        if (!svc) throw new Error('Vui lòng chọn dịch vụ hợp lệ.');
+        await apiData('/service-orders', {
+          method: 'POST',
+          body: {
+            examinationId: examId,
+            services: [
+              {
+                serviceId: svc.id,
+                serviceCode: svc.code,
+                serviceName: svc.name,
+                serviceType: svc.serviceType,
+                fee: Number(svc.price),
+                ...(values.notes?.trim() ? { notes: values.notes.trim() } : {}),
+              },
+            ],
+          },
+        });
+        return svc;
+      },
     });
 
-    render();
-    showToast(`Đã kê thêm: ${med.name} (SL: ${qty} ${med.unit}) • Liều: ${doseDetail}`, 'success');
+    if (res) {
+      showToast(`Đã chỉ định ${res.name} (${money(res.price)}).`, 'success');
+      await loadDoctorExamination(examId, 'exam');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
   }
 }
 
-function removeMedicine(index) {
-  const patient = MOCK_DATA.patients.find(
-    p => p.id === (AppState.examination.selectedPatient || 1),
-  );
-  if (patient && patient.isLocked) {
-    showToast('Hồ sơ bệnh án đã bị khóa. Không thể xóa thuốc!', 'error');
-    return;
-  }
-  const removed = AppState.examination.prescriptions.splice(index, 1);
-  render();
-  showToast(`Đã xóa thuốc: ${removed[0]?.name}`, 'warning');
+function mapPrescriptionDetailToDto(d) {
+  return {
+    ...(d.medicineId ? { medicineId: d.medicineId } : {}),
+    ...(d.medicineCode ? { medicineCode: d.medicineCode } : {}),
+    medicineName: d.medicineName,
+    ...(d.activeIngredient ? { activeIngredient: d.activeIngredient } : {}),
+    ...(d.dosage ? { dosage: d.dosage } : {}),
+    routeOfAdministration: d.routeOfAdministration || 'Uống',
+    morningDose: Number(d.morningDose || 0),
+    noonDose: Number(d.noonDose || 0),
+    afternoonDose: Number(d.afternoonDose || 0),
+    eveningDose: Number(d.eveningDose || 0),
+    quantity: Number(d.quantity || 1),
+    unit: normalizeMedicineUnit(d.unit),
+    unitPrice: Number(d.unitPrice || 0),
+    usageInstructions: d.usageInstructions || 'Theo hướng dẫn bác sĩ',
+  };
 }
 
-function completeExamination(patientId) {
-  const p = MOCK_DATA.patients.find(pt => pt.id === patientId) || MOCK_DATA.patients[0];
+async function openAddMedicineModal(examId) {
+  try {
+    const resp = await apiRequest('/prescriptions/medicines', { query: { isActive: 'true', limit: 100 } });
+    const medicines = normalizePaginated(resp).items;
+    if (medicines.length === 0) {
+      showToast('Danh mục thuốc đang trống.', 'warning');
+      return;
+    }
 
-  if (p.isLocked) {
-    showToast('Hồ sơ bệnh án này đã được hoàn tất và khóa trước đó!', 'info');
+    const existingDetails = AppState.doctor.prescription?.details || [];
+    const res = await requestForm({
+      title: 'Thêm thuốc vào đơn',
+      description: 'Nhập liều dùng 4 buổi và tổng số lượng cấp phát.',
+      confirmLabel: 'Lưu vào đơn thuốc',
+      fields: [
+        {
+          name: 'medicineId',
+          label: 'Chọn thuốc từ danh mục',
+          required: true,
+          value: medicines[0].id,
+          options: medicines.map(m => ({
+            value: m.id,
+            label: `${m.name} (${m.activeIngredient || ''}) · ${money(m.unitPrice)}/${m.unit}`,
+          })),
+          onChange: (val, form) => {
+            const med = medicines.find(m => m.id === val);
+            const usageEl = form.elements.usageInstructions;
+            if (med && usageEl && !usageEl.dataset.edited) {
+              usageEl.value = med.usageInstructions || 'Uống sau ăn theo chỉ dẫn bác sĩ';
+            }
+          },
+        },
+        { name: 'quantity', label: 'Tổng số lượng', type: 'number', value: '14', min: 1, required: true },
+        { name: 'morningDose', label: 'Liều sáng', type: 'number', value: '1', min: 0, step: 'any', compact: true },
+        { name: 'noonDose', label: 'Liều trưa', type: 'number', value: '0', min: 0, step: 'any', compact: true },
+        { name: 'afternoonDose', label: 'Liều chiều', type: 'number', value: '0', min: 0, step: 'any', compact: true },
+        { name: 'eveningDose', label: 'Liều tối', type: 'number', value: '1', min: 0, step: 'any', compact: true },
+        { name: 'routeOfAdministration', label: 'Đường dùng', value: 'Uống', maxlength: 50 },
+        {
+          name: 'usageInstructions',
+          label: 'Cách dùng chi tiết (tối thiểu 3 ký tự)',
+          type: 'textarea',
+          minlength: 3,
+          required: true,
+          value: medicines[0].usageInstructions || 'Uống sau bữa ăn no',
+        },
+      ],
+      onSubmit: async values => {
+        const med = medicines.find(m => m.id === values.medicineId);
+        if (!med) throw new Error('Vui lòng chọn thuốc hợp lệ.');
+        const mappedExisting = existingDetails.map(mapPrescriptionDetailToDto);
+
+        const newItem = {
+          medicineId: med.id,
+          medicineCode: med.code,
+          medicineName: med.name,
+          ...(med.activeIngredient ? { activeIngredient: med.activeIngredient } : {}),
+          ...(med.packaging ? { dosage: med.packaging } : {}),
+          routeOfAdministration: values.routeOfAdministration?.trim() || 'Uống',
+          morningDose: Number(values.morningDose || 0),
+          noonDose: Number(values.noonDose || 0),
+          afternoonDose: Number(values.afternoonDose || 0),
+          eveningDose: Number(values.eveningDose || 0),
+          quantity: parseInt(values.quantity, 10) || 1,
+          unit: normalizeMedicineUnit(med.unit),
+          unitPrice: Number(med.unitPrice || 0),
+          usageInstructions: values.usageInstructions.trim(),
+        };
+
+        await apiData('/prescriptions', {
+          method: 'POST',
+          body: {
+            examinationId: examId,
+            diagnosisSummary: document.getElementById('examDiagnosis')?.value?.trim() || undefined,
+            medicines: [...mappedExisting, newItem],
+          },
+        });
+        return med;
+      },
+    });
+
+    if (res) {
+      showToast(`Đã thêm ${res.name} vào đơn thuốc.`, 'success');
+      await loadDoctorExamination(examId, 'exam');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handleRemoveDoctorMedicine(examId, indexStr, detailId) {
+  const details = AppState.doctor.prescription?.details || [];
+  if (details.length <= 1) {
+    showToast('Đơn thuốc cần giữ tối thiểu 1 loại thuốc.', 'warning');
     return;
   }
+  const idx = Number(indexStr);
+  const target =
+    (Number.isInteger(idx) && idx >= 0 && idx < details.length ? details[idx] : null) ||
+    details.find(d => String(d.id || '') === String(detailId || ''));
+  if (!target) return;
 
-  const diagnosisInput = document.getElementById('examDiagnosis')?.value || '';
-  if (!diagnosisInput || diagnosisInput.trim().length < 3) {
-    showToast('Vui lòng nhập Chẩn đoán xác định trước khi hoàn tất ca khám!', 'error');
-    return;
-  }
-
-  // 1. Khóa hồ sơ bệnh án
-  p.status = 'examined';
-  p.isLocked = true;
-  p.completedAt = new Date().toLocaleTimeString('vi-VN');
-
-  // 2. Cập nhật trạng thái lịch hẹn
-  const apt = MOCK_DATA.appointments.find(a => a.patient === p.name);
-  if (apt) {
-    apt.status = 'completed';
-  }
-
-  // 3. Tính toán tổng viện phí toàn diện (Khám 200k + CLS + Thuốc)
-  const totalCls = AppState.examination.clsOrders.reduce((sum, item) => sum + item.price, 0);
-  const totalMeds = AppState.examination.prescriptions.reduce((sum, item) => sum + item.price, 0);
-  const grandTotal = 200000 + totalCls + totalMeds;
-
-  render();
-  showToast(
-    `🎉 Bác sĩ đã hoàn tất ca khám và KHÓA HỒ SƠ cho ${p.name}! Tổng viện phí ${grandTotal.toLocaleString()} đ đã được chuyển sang Quầy Thu ngân.`,
-    'success',
+  const confirmed = await confirmAction(
+    'Xóa thuốc khỏi đơn?',
+    `Gỡ "${target.medicineName}" khỏi đơn thuốc và cập nhật lại tạm tính viện phí?`,
+    'Xóa thuốc',
   );
+  if (!confirmed) return;
 
-  // Tự động điều hướng sang quầy thu ngân sau 1.5s
-  setTimeout(() => {
-    openBillingForPatient(
-      p.name,
-      'TS.BS Trần Thị Minh',
-      apt?.code || `LH-20260914-${String(p.id).padStart(3, '0')}`,
+  const remaining = details.filter(d => d !== target).map(mapPrescriptionDetailToDto);
+  try {
+    await apiData('/prescriptions', {
+      method: 'POST',
+      body: {
+        examinationId: examId,
+        diagnosisSummary: document.getElementById('examDiagnosis')?.value?.trim() || undefined,
+        medicines: remaining,
+      },
+    });
+    showToast(`Đã xóa ${target.medicineName} khỏi đơn thuốc.`, 'warning');
+    await loadDoctorExamination(examId, 'exam');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function handleCompleteAndLockExam(examId) {
+  clearTimeout(autoSaveTimer);
+  const diagnosis = document.getElementById('examDiagnosis')?.value?.trim() || '';
+  if (diagnosis.length < 3) {
+    showToast('Vui lòng nhập Chẩn đoán xác định (tối thiểu 3 ký tự) trước khi hoàn tất.', 'error');
+    document.getElementById('examDiagnosis')?.focus();
+    return;
+  }
+
+  const confirmed = await confirmAction(
+    'Hoàn tất khám & Khóa bệnh án?',
+    'Sau khi khóa, hồ sơ bệnh án không thể chỉnh sửa và bảng kê sẽ tự động chuyển sang quầy Thu ngân.',
+    'Hoàn tất & Khóa',
+  );
+  if (!confirmed) return;
+
+  try {
+    await saveExamDraftNow(examId, { throwOnError: true });
+    const body = {
+      diagnosis,
+      ...(document.getElementById('examIcd10')?.value?.trim()
+        ? { icd10Code: document.getElementById('examIcd10').value.trim() }
+        : {}),
+      ...(document.getElementById('examIcd10Desc')?.value?.trim()
+        ? { icd10Description: document.getElementById('examIcd10Desc').value.trim() }
+        : {}),
+      ...(document.getElementById('examSymptoms')?.value?.trim()
+        ? { clinicalNotes: document.getElementById('examSymptoms').value.trim() }
+        : {}),
+      ...(document.getElementById('examTreatmentPlan')?.value?.trim()
+        ? { treatmentPlan: document.getElementById('examTreatmentPlan').value.trim() }
+        : {}),
+      ...(document.getElementById('examFollowUp')?.value?.trim()
+        ? { followUpDate: document.getElementById('examFollowUp').value.trim() }
+        : {}),
+      ...(document.getElementById('examFollowUpNotes')?.value?.trim()
+        ? { followUpNotes: document.getElementById('examFollowUpNotes').value.trim() }
+        : {}),
+    };
+    const res = await apiData(`/prescriptions/examination/${examId}/complete-and-lock`, {
+      method: 'POST',
+      body,
+    });
+    showToast(
+      `Đã hoàn tất khám & khóa bệnh án! Hóa đơn ${res?.invoice?.invoiceNumber || ''} đã chuyển Thu ngân.`,
+      'success',
     );
-  }, 1500);
+    await loadDoctorExamination(examId, 'exam');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 }
 
-// ─── Mobile sidebar toggle ───
-function toggleSidebar() {
-  const sidebar = document.getElementById('sidebar');
-  if (sidebar) sidebar.classList.toggle('open');
+/* ── Technician CLS Result Modal ── */
+async function openTechEnterResultModal(orderId) {
+  const order = AppState.technician.items.find(i => (i.orderId || i.id) === orderId);
+  if (!order) return;
+
+  const defaultIndicators =
+    order.serviceType === 'LAB_TEST'
+      ? [
+          { name: 'Chỉ số xét nghiệm', value: '', unit: '', normalRange: '', isAbnormal: false },
+        ]
+      : [
+          { name: 'Hình thái khảo sát', value: 'Bình thường', unit: '', normalRange: 'Bình thường', isAbnormal: false },
+        ];
+
+  const res = await requestForm({
+    title: 'Nhập kết quả Cận Lâm Sàng',
+    description: `${order.serviceName} · BN ${order.patient?.fullName || ''}`,
+    confirmLabel: 'Lưu & Hoàn tất CLS',
+    size: 'lg',
+    dynamicIndicators: defaultIndicators,
+    fields: [
+      {
+        name: 'conclusion',
+        label: 'Kết luận chuyên môn (bắt buộc, tối thiểu 3 ký tự)',
+        type: 'textarea',
+        minlength: 3,
+        maxlength: 2000,
+        required: true,
+        placeholder: 'Nhập kết luận CLS gửi bác sĩ điều trị...',
+      },
+      {
+        name: 'result',
+        label: 'Mô tả chi tiết kết quả',
+        type: 'textarea',
+        placeholder: 'Mô tả kỹ thuật, thông số ghi nhận...',
+      },
+      { name: 'resultFileUrl', label: 'Đường dẫn tệp kết quả (tùy chọn)', type: 'url', placeholder: 'https://...' },
+      { name: 'notes', label: 'Ghi chú KTV', maxlength: 500 },
+    ],
+    onSubmit: async values => {
+      const payload = {
+        conclusion: values.conclusion.trim(),
+        ...(values.result?.trim() ? { result: values.result.trim() } : {}),
+        ...(values.resultFileUrl?.trim() ? { resultFileUrl: values.resultFileUrl.trim() } : {}),
+        ...(values.notes?.trim() ? { notes: values.notes.trim() } : {}),
+        ...(values.indicators?.length ? { indicators: values.indicators } : {}),
+      };
+      await apiData(`/service-orders/${orderId}/result`, { method: 'POST', body: payload });
+      return true;
+    },
+  });
+
+  if (res) {
+    showToast('Đã lưu kết quả CLS và gửi về màn hình Bác sĩ.', 'success');
+    loadTechnicianQueue();
+  }
 }
 
-// ─── Initialize App ───
-document.addEventListener('DOMContentLoaded', () => {
-  render();
-  restoreAuth();
+async function openTechViewResultModal(orderId) {
+  const order = AppState.technician.items.find(i => (i.orderId || i.id) === orderId);
+  if (!order) return;
+
+  try {
+    const data = order.examinationId
+      ? await apiData(`/service-orders/examination/${order.examinationId}/results`).catch(() => null)
+      : null;
+    const detail = data?.results?.find(r => r.id === orderId) || order;
+    const indicators = detail.indicators || [];
+    const hasAbnormal = Boolean(detail.hasAbnormal) || indicators.some(i => i.isAbnormal);
+    const resultHref = safeHref(detail.resultFileUrl);
+
+    const bodyHtml = /* HTML */ `
+      <div class="stack">
+        <dl class="summary-list">
+          ${summaryLine('Mã phiếu CLS', detail.orderNumber || order.orderNumber || 'N/A')}
+          ${summaryLine('Dịch vụ', detail.serviceName || order.serviceName || 'Cận lâm sàng')}
+          ${summaryLine('Bệnh nhân', `${order.patient?.fullName || 'Bệnh nhân'} (${order.patient?.patientCode || ''})`)}
+          ${summaryLine('Bác sĩ chỉ định', order.doctor?.fullName || 'N/A')}
+          ${detail.performedAt ? summaryLine('Thời gian hoàn tất', formatDateTime(detail.performedAt)) : ''}
+        </dl>
+        ${hasAbnormal ? badge('Có chỉ số bất thường', 'danger') : badge('Đã hoàn tất', 'success')}
+        ${detail.conclusion ? `<p class="small"><strong>Kết luận:</strong> ${escapeHtml(detail.conclusion)}</p>` : ''}
+        ${
+          detail.resultSummary || detail.result
+            ? `<p class="small"><strong>Mô tả:</strong> ${escapeHtml(detail.resultSummary || detail.result)}</p>`
+            : ''
+        }
+        ${
+          indicators.length
+            ? table(
+                ['Chỉ số', 'Kết quả', 'Đơn vị', 'Tham chiếu', 'Đánh giá'],
+                indicators
+                  .map(
+                    ind => `<tr class="${ind.isAbnormal ? 'abnormal-row' : ''}">
+                      <td>${escapeHtml(ind.name)}</td>
+                      <td><strong>${escapeHtml(ind.value)}</strong></td>
+                      <td>${escapeHtml(ind.unit || '-')}</td>
+                      <td>${escapeHtml(ind.normalRange || '-')}</td>
+                      <td>${badge(ind.isAbnormal ? 'Bất thường' : 'Bình thường', ind.isAbnormal ? 'danger' : 'success')}</td>
+                    </tr>`,
+                  )
+                  .join(''),
+              )
+            : `<p class="muted small">Không có bảng chỉ số chi tiết.</p>`
+        }
+        ${
+          detail.resultFileUrl && resultHref !== '#'
+            ? `<p><a class="btn btn-ghost small" href="${resultHref}" target="_blank" rel="noopener noreferrer">Mở tệp kết quả đính kèm</a></p>`
+            : ''
+        }
+      </div>
+    `;
+
+    await openDetailDialog({
+      title: 'Kết quả Cận Lâm Sàng (Chỉ đọc)',
+      subtitle: `${order.serviceName || ''} · ${order.orderNumber || ''}`,
+      bodyHtml,
+    });
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+/* ── Receptionist Walk-in & Patient CRUD Modals ── */
+async function openWalkInModal() {
+  const doctors = await ensurePublicDoctors();
+  if (doctors.length === 0) {
+    showToast('Chưa tải được danh sách bác sĩ.', 'error');
+    return;
+  }
+
+  let matchedPatientId = null;
+  const lookupHtml = /* HTML */ `<div class="field" style="padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;">
+    <label for="walkInLookupInput">Tìm bệnh nhân cũ nhanh (SĐT / Mã BN- / CCCD)</label>
+    <div class="row wrap">
+      <input id="walkInLookupInput" class="form-input" placeholder="Nhập SĐT hoặc mã BN-..." style="flex:1;" />
+      <button type="button" class="btn btn-secondary" data-walkin-lookup-btn>Tìm hồ sơ</button>
+    </div>
+    <p class="small muted" data-walkin-lookup-status style="margin:0;">Hoặc nhập thông tin bệnh nhân mới ở các ô bên dưới.</p>
+  </div>`;
+
+  const res = await requestForm({
+    title: 'Tiếp nhận bệnh nhân vãng lai',
+    confirmLabel: 'Tiếp nhận & Cấp STT',
+    customHtml: lookupHtml,
+    fields: [
+      { name: 'fullName', label: 'Họ và tên bệnh nhân', required: true, minlength: 2, maxlength: 100 },
+      { name: 'phone', label: 'Số điện thoại', type: 'tel', required: true, placeholder: '09xxxxxxxx' },
+      {
+        name: 'gender',
+        label: 'Giới tính',
+        value: 'MALE',
+        options: [
+          { value: 'MALE', label: 'Nam' },
+          { value: 'FEMALE', label: 'Nữ' },
+          { value: 'OTHER', label: 'Khác' },
+        ],
+        compact: true,
+      },
+      { name: 'dateOfBirth', label: 'Ngày sinh', type: 'date', compact: true },
+      {
+        name: 'doctorId',
+        label: 'Chọn bác sĩ tiếp nhận',
+        required: true,
+        value: doctors[0].id,
+        options: doctors.map(d => ({
+          value: d.id,
+          label: `${d.fullName || d.user?.fullName} · ${d.specialty} (${d.roomNumber || 'PK'})`,
+        })),
+      },
+      {
+        name: 'chiefComplaint',
+        label: 'Triệu chứng / Lý do khám (tối thiểu 3 ký tự)',
+        type: 'textarea',
+        minlength: 3,
+        maxlength: 500,
+        required: true,
+      },
+    ],
+    onMount: (dialog, form) => {
+      const btn = dialog.querySelector('[data-walkin-lookup-btn]');
+      const input = dialog.querySelector('#walkInLookupInput');
+      const statusEl = dialog.querySelector('[data-walkin-lookup-status]');
+      btn?.addEventListener('click', async () => {
+        const q = input?.value?.trim();
+        if (!q) return;
+        statusEl.textContent = 'Đang tra cứu...';
+        try {
+          const query = /^BN-/i.test(q)
+            ? { code: q }
+            : /^\d{9}$|^\d{12}$/.test(q)
+              ? { idCard: q }
+              : { phone: q };
+          const p = await apiData('/patients/lookup', { query });
+          matchedPatientId = p.id;
+          form.elements.fullName.value = p.fullName || '';
+          form.elements.phone.value = p.phone || '';
+          if (p.gender) form.elements.gender.value = p.gender;
+          if (p.dateOfBirth) form.elements.dateOfBirth.value = String(p.dateOfBirth).slice(0, 10);
+          statusEl.textContent = `Đã khớp hồ sơ: ${p.fullName} (${p.patientCode})`;
+        } catch {
+          matchedPatientId = null;
+          statusEl.textContent = 'Không tìm thấy hồ sơ cũ; hệ thống sẽ tạo bệnh nhân mới.';
+        }
+      });
+    },
+    onSubmit: async values => {
+      const body = matchedPatientId
+        ? {
+            patientId: matchedPatientId,
+            doctorId: values.doctorId,
+            chiefComplaint: values.chiefComplaint.trim(),
+          }
+        : {
+            fullName: values.fullName.trim(),
+            phone: values.phone.trim(),
+            gender: values.gender || 'MALE',
+            ...(values.dateOfBirth ? { dateOfBirth: values.dateOfBirth } : {}),
+            doctorId: values.doctorId,
+            chiefComplaint: values.chiefComplaint.trim(),
+          };
+      return apiData('/reception/walk-in', { method: 'POST', body });
+    },
+  });
+
+  if (res) {
+    showToast(
+      `Đã tiếp nhận ${res.patient?.fullName || 'bệnh nhân'}! STT #${String(res.priorityNumber || 1).padStart(2, '0')} · ${res.doctor?.roomNumber || ''}`,
+      'success',
+    );
+    loadReceptionistAppointments();
+  }
+}
+
+async function openPatientCrudModal(patient = null) {
+  const isEdit = Boolean(patient?.id);
+  const res = await requestForm({
+    title: isEdit ? `Cập nhật hồ sơ ${patient.patientCode}` : 'Tạo hồ sơ bệnh nhân mới',
+    confirmLabel: isEdit ? 'Lưu thay đổi' : 'Tạo hồ sơ',
+    fields: [
+      { name: 'fullName', label: 'Họ và tên', value: patient?.fullName || '', required: true, minlength: 2 },
+      { name: 'phone', label: 'Số điện thoại', type: 'tel', value: patient?.phone || '', required: true },
+      { name: 'dateOfBirth', label: 'Ngày sinh', type: 'date', value: (patient?.dateOfBirth || '').slice(0, 10), compact: true },
+      {
+        name: 'gender',
+        label: 'Giới tính',
+        value: patient?.gender || 'MALE',
+        options: [
+          { value: 'MALE', label: 'Nam' },
+          { value: 'FEMALE', label: 'Nữ' },
+          { value: 'OTHER', label: 'Khác' },
+        ],
+        compact: true,
+      },
+      { name: 'idCardNumber', label: 'Số CCCD/CMND', value: patient?.idCardNumber || '' },
+      { name: 'insuranceNumber', label: 'Số thẻ BHYT', value: patient?.insuranceNumber || '' },
+      { name: 'address', label: 'Địa chỉ', value: patient?.address || '' },
+      { name: 'allergies', label: 'Dị ứng', type: 'textarea', value: patient?.allergies || '' },
+      { name: 'medicalHistory', label: 'Tiền sử bệnh', type: 'textarea', value: patient?.medicalHistory || '' },
+    ],
+    onSubmit: async values => {
+      const body = {
+        fullName: values.fullName.trim(),
+        phone: values.phone.trim(),
+        gender: values.gender,
+        ...(values.dateOfBirth ? { dateOfBirth: values.dateOfBirth } : {}),
+        ...(values.idCardNumber?.trim() ? { idCardNumber: values.idCardNumber.trim() } : {}),
+        ...(values.insuranceNumber?.trim() ? { insuranceNumber: values.insuranceNumber.trim() } : {}),
+        ...(values.address?.trim() ? { address: values.address.trim() } : {}),
+        ...(values.allergies?.trim() ? { allergies: values.allergies.trim() } : {}),
+        ...(values.medicalHistory?.trim() ? { medicalHistory: values.medicalHistory.trim() } : {}),
+      };
+      if (isEdit) {
+        return apiData(`/patients/${patient.id}`, { method: 'PATCH', body });
+      }
+      return apiData('/patients', { method: 'POST', body });
+    },
+  });
+  if (res) {
+    showToast(isEdit ? 'Đã cập nhật hồ sơ bệnh nhân.' : 'Đã tạo hồ sơ bệnh nhân mới.', 'success');
+    loadReceptionistPatients();
+  }
+}
+
+/* ── Thermal 42-col Preview Modal ── */
+async function openThermalPreviewModal(invoiceId, invoiceCode) {
+  try {
+    const text = await fetchThermalText(`/invoices/${invoiceId}/print?format=thermal`);
+    await openDetailDialog({
+      title: `Bản in nhiệt 42 cột · ${invoiceCode || ''}`,
+      subtitle: 'Khổ giấy K80 / 42 ký tự chuẩn máy in hóa đơn nhiệt',
+      bodyHtml: `<pre class="thermal-receipt">${escapeHtml(text)}</pre>`,
+      footerHtml: `<button type="button" class="btn btn-primary" data-print-thermal>In hóa đơn nhiệt</button>`,
+      size: 'sm',
+      onMount: dialog => {
+        dialog.querySelector('[data-print-thermal]')?.addEventListener('click', () => {
+          printThermalContent(text);
+        });
+      },
+    });
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+/* ── Admin CRUD Modals ── */
+async function openAdminDoctorModal(doctor = null) {
+  const isEdit = Boolean(doctor?.id);
+  const fields = isEdit
+    ? [
+        { name: 'specialty', label: 'Chuyên khoa', value: doctor.specialty || 'Đa khoa', options: SPECIALTY_OPTIONS },
+        { name: 'roomNumber', label: 'Phòng khám', value: doctor.roomNumber || '' },
+        { name: 'consultationFee', label: 'Giá khám (VNĐ)', type: 'number', value: doctor.consultationFee || 200000, min: 1000, required: true },
+        { name: 'qualification', label: 'Học vị / Chức danh', value: doctor.qualification || '' },
+        { name: 'experienceYears', label: 'Số năm kinh nghiệm', type: 'number', value: doctor.experienceYears || 0, min: 0 },
+        {
+          name: 'isAvailable',
+          label: 'Trạng thái tiếp nhận',
+          value: String(doctor.isAvailable !== false),
+          options: [
+            { value: 'true', label: 'Đang tiếp nhận lịch khám' },
+            { value: 'false', label: 'Tạm ngưng tiếp nhận' },
+          ],
+        },
+        { name: 'bio', label: 'Giới thiệu', type: 'textarea', value: doctor.bio || '' },
+      ]
+    : [
+        { name: 'fullName', label: 'Họ tên bác sĩ', required: true, minlength: 2 },
+        { name: 'email', label: 'Email đăng nhập', type: 'email', required: true },
+        { name: 'password', label: 'Mật khẩu tài khoản', type: 'password', required: true, minlength: 6, hint: 'Gồm chữ hoa, chữ thường và số.' },
+        { name: 'specialty', label: 'Chuyên khoa', value: 'Đa khoa', options: SPECIALTY_OPTIONS },
+        { name: 'roomNumber', label: 'Phòng khám', placeholder: 'VD: Phòng 205' },
+        { name: 'consultationFee', label: 'Giá khám (VNĐ)', type: 'number', value: '200000', min: 1000, required: true },
+        { name: 'qualification', label: 'Học vị / Chức danh', placeholder: 'VD: ThS.BS' },
+        { name: 'experienceYears', label: 'Số năm kinh nghiệm', type: 'number', value: '5', min: 0 },
+      ];
+
+  const res = await requestForm({
+    title: isEdit ? `Cập nhật bác sĩ: ${doctor.fullName || doctor.user?.fullName}` : 'Thêm bác sĩ mới',
+    confirmLabel: isEdit ? 'Lưu cập nhật' : 'Tạo bác sĩ',
+    fields,
+    onSubmit: async values => {
+      if (isEdit) {
+        return apiData(`/doctors/${doctor.id}`, {
+          method: 'PATCH',
+          body: {
+            specialty: values.specialty,
+            ...(values.roomNumber?.trim() ? { roomNumber: values.roomNumber.trim() } : {}),
+            consultationFee: Number(values.consultationFee),
+            ...(values.qualification?.trim() ? { qualification: values.qualification.trim() } : {}),
+            experienceYears: Number(values.experienceYears || 0),
+            isAvailable: values.isAvailable === 'true',
+            ...(values.bio?.trim() ? { bio: values.bio.trim() } : {}),
+          },
+        });
+      }
+      return apiData('/doctors', {
+        method: 'POST',
+        body: {
+          fullName: values.fullName.trim(),
+          email: values.email.trim(),
+          password: values.password,
+          specialty: values.specialty,
+          ...(values.roomNumber?.trim() ? { roomNumber: values.roomNumber.trim() } : {}),
+          consultationFee: Number(values.consultationFee),
+          ...(values.qualification?.trim() ? { qualification: values.qualification.trim() } : {}),
+          experienceYears: Number(values.experienceYears || 0),
+        },
+      });
+    },
+  });
+
+  if (res) {
+    showToast(isEdit ? 'Đã cập nhật thông tin bác sĩ.' : 'Đã thêm bác sĩ mới.', 'success');
+    loadAdminDoctors();
+    ensurePublicDoctors(true);
+  }
+}
+
+async function openAdminServiceModal(service = null) {
+  const isEdit = Boolean(service?.id);
+  const res = await requestForm({
+    title: isEdit ? `Cập nhật dịch vụ: ${service.code}` : 'Thêm dịch vụ CLS mới',
+    confirmLabel: isEdit ? 'Lưu dịch vụ' : 'Tạo dịch vụ',
+    fields: [
+      { name: 'code', label: 'Mã dịch vụ', value: service?.code || '', required: true, readonly: isEdit, placeholder: 'VD: XN_MOMO' },
+      { name: 'name', label: 'Tên dịch vụ', value: service?.name || '', required: true, minlength: 3 },
+      { name: 'serviceType', label: 'Nhóm dịch vụ', value: service?.serviceType || 'LAB_TEST', options: SERVICE_TYPE_OPTIONS },
+      { name: 'price', label: 'Đơn giá (VNĐ)', type: 'number', value: service?.price ?? 150000, min: 0, required: true },
+      { name: 'unit', label: 'Đơn vị tính', value: service?.unit || 'Lần', required: true },
+      { name: 'department', label: 'Phòng / Bộ phận thực hiện', value: service?.department || '' },
+      { name: 'description', label: 'Mô tả', type: 'textarea', value: service?.description || '' },
+    ],
+    onSubmit: async values => {
+      const body = {
+        code: values.code.trim().toUpperCase(),
+        name: values.name.trim(),
+        serviceType: values.serviceType,
+        price: Number(values.price),
+        unit: values.unit.trim() || 'Lần',
+        ...(values.department?.trim() ? { department: values.department.trim() } : {}),
+        ...(values.description?.trim() ? { description: values.description.trim() } : {}),
+      };
+      if (isEdit) {
+        delete body.code;
+        return apiData(`/service-orders/catalog/${service.id}`, { method: 'PATCH', body });
+      }
+      return apiData('/service-orders/catalog', { method: 'POST', body });
+    },
+  });
+
+  if (res) {
+    showToast(isEdit ? 'Đã cập nhật dịch vụ CLS.' : 'Đã thêm dịch vụ CLS mới.', 'success');
+    loadAdminServices();
+  }
+}
+
+async function openAdminMedicineModal(med = null) {
+  const isEdit = Boolean(med?.id);
+  const rawUnit = String(med?.unit || '').trim();
+  const matchedUnitOption = MEDICINE_UNIT_OPTIONS.find(u => u.value === rawUnit.toLowerCase());
+  const unitOptions =
+    rawUnit && !matchedUnitOption
+      ? [...MEDICINE_UNIT_OPTIONS, { value: rawUnit, label: rawUnit }]
+      : MEDICINE_UNIT_OPTIONS;
+  const initialUnit = matchedUnitOption ? matchedUnitOption.value : rawUnit || 'viên';
+
+  const res = await requestForm({
+    title: isEdit ? `Cập nhật thuốc: ${med.code}` : 'Thêm thuốc mới vào kho',
+    confirmLabel: isEdit ? 'Lưu thuốc' : 'Thêm thuốc',
+    fields: [
+      { name: 'code', label: 'Mã thuốc', value: med?.code || '', required: true, readonly: isEdit, placeholder: 'VD: TH_PARA_500' },
+      { name: 'name', label: 'Tên thuốc', value: med?.name || '', required: true, minlength: 2 },
+      { name: 'activeIngredient', label: 'Hoạt chất', value: med?.activeIngredient || '', required: true, minlength: 2 },
+      { name: 'unit', label: 'Đơn vị tính', value: initialUnit, options: unitOptions },
+      { name: 'unitPrice', label: 'Đơn giá bán lẻ (VNĐ)', type: 'number', value: med?.unitPrice ?? 2000, min: 0, required: true },
+      { name: 'dosageForm', label: 'Dạng bào chế', value: med?.dosageForm || '' },
+      { name: 'packaging', label: 'Quy cách đóng gói', value: med?.packaging || '' },
+      { name: 'usageInstructions', label: 'Hướng dẫn sử dụng mặc định', type: 'textarea', value: med?.usageInstructions || '' },
+    ],
+    onSubmit: async values => {
+      const body = {
+        code: values.code.trim().toUpperCase(),
+        name: values.name.trim(),
+        unit: values.unit,
+        unitPrice: Number(values.unitPrice),
+        ...(values.activeIngredient?.trim() ? { activeIngredient: values.activeIngredient.trim() } : {}),
+        ...(values.dosageForm?.trim() ? { dosageForm: values.dosageForm.trim() } : {}),
+        ...(values.packaging?.trim() ? { packaging: values.packaging.trim() } : {}),
+        ...(values.usageInstructions?.trim() ? { usageInstructions: values.usageInstructions.trim() } : {}),
+      };
+      if (isEdit) {
+        delete body.code;
+        return apiData(`/prescriptions/medicines/${med.id}`, { method: 'PATCH', body });
+      }
+      return apiData('/prescriptions/medicines', { method: 'POST', body });
+    },
+  });
+
+  if (res) {
+    showToast(isEdit ? 'Đã cập nhật thông tin thuốc.' : 'Đã thêm thuốc mới.', 'success');
+    loadAdminMedicines();
+  }
+}
+
+/* ============================================================
+   EVENT DELEGATION (CLICK, SUBMIT, CHANGE, INPUT)
+   ============================================================ */
+
+function setupEventDelegation() {
+  const root = document.getElementById('app');
+  if (!root) return;
+
+  root.addEventListener('click', async event => {
+    const el = event.target.closest('[data-action]');
+    if (!el) return;
+    const action = el.dataset.action;
+
+    switch (action) {
+      case 'navigate':
+        closeNavigation();
+        navigate(el.dataset.view, el.dataset.role || null, { id: el.dataset.id });
+        break;
+      case 'close-nav':
+        closeNavigation();
+        break;
+      case 'close-nav-focus-toggle':
+        closeNavigation();
+        document.getElementById('sidebarToggle')?.focus();
+        break;
+      case 'toggle-public-menu':
+        togglePublicMenu();
+        break;
+      case 'toggle-workspace-nav':
+        toggleWorkspaceNavigation();
+        break;
+      case 'set-auth-mode':
+        setAuthMode(el.dataset.mode);
+        break;
+      case 'logout':
+        handleLogout();
+        break;
+      case 'open-change-password':
+        openChangePasswordModal();
+        break;
+      case 'print-page':
+        window.print();
+        break;
+
+      case 'open-workspace-or-appointments': {
+        if (AppState.currentUser && AppState.currentRole) {
+          navigate(DEFAULT_VIEW_BY_ROLE[AppState.currentRole] || 'landing', AppState.currentRole);
+        } else {
+          navigate('patient-appointments', 'patient');
+        }
+        break;
+      }
+
+      /* ── Patient Booking & Appointments ── */
+      case 'quick-start-booking': {
+        AppState.booking = {
+          step: 1,
+          specialty: null,
+          doctorId: null,
+          date: getClinicToday(),
+          scheduleId: null,
+          time: null,
+          reason: '',
+          slots: [],
+        };
+        navigate('patient-booking', 'patient');
+        break;
+      }
+      case 'quick-book-specialty': {
+        AppState.booking = {
+          step: 2,
+          specialty: el.dataset.specialty,
+          doctorId: null,
+          date: getClinicToday(),
+          scheduleId: null,
+          time: null,
+          reason: '',
+          slots: [],
+        };
+        navigate('patient-booking', 'patient');
+        showToast(`Đã chọn chuyên khoa ${el.dataset.specialty}. Mời chọn bác sĩ.`, 'info');
+        break;
+      }
+      case 'quick-book-doctor': {
+        const doc = AppState.publicDoctors.find(d => d.id === el.dataset.id);
+        AppState.booking = {
+          step: 3,
+          specialty: doc?.specialty || null,
+          doctorId: el.dataset.id,
+          date: getClinicToday(),
+          scheduleId: null,
+          time: null,
+          reason: '',
+          slots: [],
+        };
+        navigate('patient-booking', 'patient');
+        break;
+      }
+      case 'select-booking-specialty':
+        AppState.booking.specialty = el.dataset.specialty;
+        AppState.booking.doctorId = null;
+        AppState.booking.scheduleId = null;
+        AppState.booking.time = null;
+        render();
+        break;
+      case 'select-booking-doctor':
+        AppState.booking.doctorId = el.dataset.id;
+        AppState.booking.scheduleId = null;
+        AppState.booking.time = null;
+        AppState.booking.slots = [];
+        render();
+        break;
+      case 'select-booking-slot':
+        AppState.booking.scheduleId = el.dataset.id;
+        AppState.booking.time = el.dataset.time;
+        render();
+        break;
+      case 'booking-prev':
+        if (AppState.booking.step > 1) {
+          AppState.booking.step -= 1;
+          render();
+        }
+        break;
+      case 'booking-next': {
+        const step = AppState.booking.step;
+        if (step === 1 && !AppState.booking.specialty) return;
+        if (step === 2 && !AppState.booking.doctorId) return;
+        if (step === 2) {
+          AppState.booking.step = 3;
+          render();
+          loadBookingSlots();
+          return;
+        }
+        if (step === 3) {
+          if (!AppState.booking.scheduleId) {
+            showToast('Vui lòng chọn khung giờ trống.', 'warning');
+            return;
+          }
+          if (String(AppState.booking.reason || '').trim().length < 5) {
+            showToast('Vui lòng nhập triệu chứng / lý do khám ít nhất 5 ký tự.', 'warning');
+            return;
+          }
+        }
+        AppState.booking.step = Math.min(4, step + 1);
+        render();
+        break;
+      }
+      case 'confirm-booking':
+        confirmPatientBooking();
+        break;
+      case 'refresh-patient-appointments':
+        loadPatientAppointments();
+        break;
+      case 'page-patient-appointments':
+        AppState.patient.appointmentsList.page = Number(el.dataset.page || 1);
+        loadPatientAppointments();
+        break;
+      case 'view-appointment-slip': {
+        const apt =
+          AppState.patient.appointmentsList.items.find(a => a.id === el.dataset.id) ||
+          AppState.patient.appointments.find(a => a.id === el.dataset.id);
+        if (apt) {
+          AppState.lastCreatedAppointment = apt;
+          AppState.booking.step = 5;
+          navigate('patient-booking', 'patient');
+        }
+        break;
+      }
+      case 'reschedule-appointment':
+        openRescheduleDialog(el.dataset.id);
+        break;
+      case 'cancel-appointment':
+        handleCancelAppointment(el.dataset.id);
+        break;
+      case 'view-appointment-result':
+        openAppointmentResultModal(el.dataset.id);
+        break;
+      case 'download-invoice-pdf':
+        try {
+          await downloadPdfBlob(
+            `/invoices/${el.dataset.id}/print?format=pdf`,
+            `hoa-don-${el.dataset.code || el.dataset.id}.pdf`,
+          );
+          showToast('Đang tải hóa đơn PDF...', 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+
+      /* ── Receptionist ── */
+      case 'refresh-receptionist-apts':
+        loadReceptionistAppointments();
+        break;
+      case 'page-receptionist-apts':
+        AppState.receptionist.filters.page = Number(el.dataset.page || 1);
+        loadReceptionistAppointments();
+        break;
+      case 'checkin-appointment':
+        try {
+          const data = await apiData('/reception/check-in', {
+            method: 'POST',
+            body: { appointmentId: el.dataset.id },
+          });
+          showToast(
+            `Check-in thành công! Số thứ tự: #${String(data.priorityNumber || 1).padStart(2, '0')}`,
+            'success',
+          );
+          loadReceptionistAppointments();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      case 'open-walk-in-modal':
+        openWalkInModal();
+        break;
+      case 'refresh-receptionist-patients':
+        loadReceptionistPatients();
+        break;
+      case 'page-receptionist-patients':
+        AppState.receptionist.patientPage = Number(el.dataset.page || 1);
+        loadReceptionistPatients();
+        break;
+      case 'open-create-patient-modal':
+        openPatientCrudModal(null);
+        break;
+      case 'open-edit-patient-modal': {
+        const pt = AppState.receptionist.patients.find(p => p.id === el.dataset.id);
+        if (pt) openPatientCrudModal(pt);
+        break;
+      }
+
+      /* ── Doctor ── */
+      case 'refresh-doctor-queue':
+        loadDoctorQueue();
+        break;
+      case 'doctor-call-next': {
+        const queue = AppState.doctor.queueData?.queue || [];
+        const target =
+          queue.find(q => q.examinationStatus === 'IN_PROGRESS') ||
+          queue.find(q => q.examinationStatus === 'WAITING' || q.status === 'CHECKED_IN');
+        if (!target) {
+          showToast('Hàng đợi khám hiện đang trống.', 'info');
+          return;
+        }
+        const id = target.examinationId || target.appointmentId;
+        const kind = target.examinationId ? 'exam' : 'appointment';
+        navigate('doctor-examination', 'doctor', { id, kind });
+        break;
+      }
+      case 'open-examination':
+        navigate('doctor-examination', 'doctor', { id: el.dataset.id, kind: el.dataset.kind || 'exam' });
+        break;
+      case 'refresh-doctor-schedules':
+        loadDoctorSchedules();
+        break;
+      case 'delete-doctor-schedule': {
+        const ok = await confirmAction('Xóa khung giờ trống?', 'Khung giờ này sẽ bị xóa khỏi lịch trực của bạn.', 'Xóa slot');
+        if (!ok) return;
+        try {
+          await apiData(`/doctors/schedules/${el.dataset.id}`, { method: 'DELETE' });
+          showToast('Đã xóa khung giờ làm việc.', 'success');
+          loadDoctorSchedules();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+      case 'start-examination':
+        try {
+          await apiData(`/examinations/${el.dataset.id}/start`, { method: 'POST' });
+          showToast('Đã bắt đầu phiên khám bệnh.', 'success');
+          await loadDoctorExamination(el.dataset.id, 'exam');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      case 'manual-save-draft':
+        clearTimeout(autoSaveTimer);
+        saveExamDraftNow(el.dataset.id, { showSuccessToast: true });
+        break;
+      case 'open-add-cls':
+        openAddClsModal(el.dataset.id);
+        break;
+      case 'refresh-exam-cls':
+        loadDoctorExamination(el.dataset.id, 'exam');
+        break;
+      case 'cancel-cls-order': {
+        const ok = await confirmAction('Hủy chỉ định CLS?', 'Chỉ định chưa thu tiền sẽ bị hủy khỏi phiếu khám.', 'Hủy chỉ định');
+        if (!ok) return;
+        try {
+          await apiData(`/service-orders/${el.dataset.id}`, { method: 'DELETE' });
+          showToast('Đã hủy chỉ định CLS.', 'warning');
+          await loadDoctorExamination(el.dataset.examid || AppState.doctor.activeExamId, 'exam');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+      case 'open-add-medicine':
+        openAddMedicineModal(el.dataset.id);
+        break;
+      case 'doctor-remove-medicine':
+        handleRemoveDoctorMedicine(
+          el.dataset.examid || AppState.doctor.activeExamId,
+          el.dataset.index,
+          el.dataset.id,
+        );
+        break;
+      case 'complete-and-lock-exam':
+        handleCompleteAndLockExam(el.dataset.id);
+        break;
+
+      /* ── Technician ── */
+      case 'refresh-tech-queue':
+        loadTechnicianQueue();
+        break;
+      case 'page-tech-queue':
+        AppState.technician.filters.page = Number(el.dataset.page || 1);
+        loadTechnicianQueue();
+        break;
+      case 'tech-start-order':
+        try {
+          await apiData(`/service-orders/${el.dataset.id}/status`, {
+            method: 'PATCH',
+            body: { status: 'IN_PROGRESS' },
+          });
+          showToast('Đã nhận thực hiện chỉ định CLS.', 'success');
+          loadTechnicianQueue();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      case 'tech-enter-result':
+        openTechEnterResultModal(el.dataset.id);
+        break;
+      case 'tech-view-result':
+        openTechViewResultModal(el.dataset.id);
+        break;
+
+      /* ── Cashier ── */
+      case 'refresh-cashier-invoices':
+        loadCashierInvoices();
+        break;
+      case 'page-cashier-invoices':
+        AppState.cashier.filters.page = Number(el.dataset.page || 1);
+        loadCashierInvoices();
+        break;
+      case 'open-cashier-invoice':
+        navigate('cashier-invoice', 'cashier', { id: el.dataset.id });
+        break;
+      case 'open-thermal-preview':
+        openThermalPreviewModal(el.dataset.id, el.dataset.code);
+        break;
+      case 'select-cashier-method':
+        AppState.cashier.paymentMethod = el.dataset.method;
+        render();
+        break;
+      case 'cashier-pay-cls': {
+        const examId = el.dataset.examid;
+        const invoiceId = el.dataset.invoiceid;
+        try {
+          await apiData(`/service-orders/examination/${examId}/pay`, {
+            method: 'POST',
+            body: {
+              examinationId: examId,
+              paymentMethod: 'CASH',
+            },
+          });
+          showToast('Đã thu trước tiền CLS và cập nhật vào hóa đơn!', 'success');
+          await loadCashierInvoiceDetail(invoiceId);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+      case 'cashier-confirm-pay': {
+        const invoiceId = el.dataset.id;
+        const method = AppState.cashier.paymentMethod || 'CASH';
+        const ref = AppState.cashier.paymentReference?.trim();
+        try {
+          const payRes = await apiData(`/invoices/${invoiceId}/pay`, {
+            method: 'PATCH',
+            body: {
+              paymentMethod: method,
+              ...(method === 'POS_CARD' && ref ? { paymentReference: ref } : {}),
+            },
+          });
+          showToast(
+            `Quyết toán thành công! Mã giao dịch: ${payRes?.transaction?.transactionCode || ''}`,
+            'success',
+          );
+          await loadCashierInvoiceDetail(invoiceId);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+      case 'discharge-invoice':
+        try {
+          await apiData(`/invoices/${el.dataset.id}/discharge`, { method: 'PATCH' });
+          showToast('Đã xác nhận xuất viện thành công!', 'success');
+          if (AppState.currentView === 'cashier-invoice') loadCashierInvoiceDetail(el.dataset.id);
+          else if (AppState.currentView === 'pharmacist-dashboard') loadPharmacyQueue();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+
+      /* ── Pharmacist ── */
+      case 'refresh-pharmacy-queue':
+        loadPharmacyQueue();
+        break;
+      case 'page-pharmacy-queue':
+        AppState.pharmacist.filters.page = Number(el.dataset.page || 1);
+        loadPharmacyQueue();
+        break;
+      case 'pharmacy-advance-status':
+        try {
+          await apiData(`/invoices/pharmacy/prescriptions/${el.dataset.id}/status`, {
+            method: 'PATCH',
+            body: { status: el.dataset.status },
+          });
+          showToast('Đã cập nhật trạng thái cấp phát thuốc.', 'success');
+          loadPharmacyQueue();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+
+      /* ── Admin / Manager ── */
+      case 'switch-admin-tab':
+        AppState.admin.tab = el.dataset.tab;
+        render();
+        loadAdminTabData();
+        break;
+      case 'refresh-admin-overview':
+        loadAdminOverview();
+        break;
+      case 'refresh-admin-doctors':
+        loadAdminDoctors();
+        break;
+      case 'page-admin-doctors':
+        AppState.admin.doctorsPage = Number(el.dataset.page || 1);
+        loadAdminDoctors();
+        break;
+      case 'open-add-doctor-modal':
+        openAdminDoctorModal(null);
+        break;
+      case 'open-edit-doctor-modal': {
+        const d = AppState.admin.doctors.find(doc => doc.id === el.dataset.id);
+        if (d) openAdminDoctorModal(d);
+        break;
+      }
+      case 'refresh-admin-schedules':
+        loadAdminSchedules();
+        break;
+      case 'admin-delete-schedule': {
+        const ok = await confirmAction('Xóa khung giờ trực?', 'Khung giờ chưa có người đặt sẽ bị xóa.', 'Xóa slot');
+        if (!ok) return;
+        try {
+          await apiData(`/doctors/schedules/${el.dataset.id}`, { method: 'DELETE' });
+          showToast('Đã xóa slot lịch trực.', 'success');
+          loadAdminSchedules();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+      case 'refresh-admin-services':
+        loadAdminServices();
+        break;
+      case 'page-admin-services':
+        AppState.admin.servicesPage = Number(el.dataset.page || 1);
+        loadAdminServices();
+        break;
+      case 'open-add-service-modal':
+        openAdminServiceModal(null);
+        break;
+      case 'open-edit-service-modal': {
+        const svc = AppState.admin.services.find(s => s.id === el.dataset.id);
+        if (svc) openAdminServiceModal(svc);
+        break;
+      }
+      case 'delete-admin-service': {
+        const ok = await confirmAction('Ngừng áp dụng dịch vụ CLS?', 'Dịch vụ này sẽ chuyển trạng thái ngừng phục vụ.', 'Ngừng dịch vụ');
+        if (!ok) return;
+        try {
+          await apiData(`/service-orders/catalog/${el.dataset.id}`, { method: 'DELETE' });
+          showToast('Đã ngừng dịch vụ CLS.', 'warning');
+          loadAdminServices();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+      case 'refresh-admin-medicines':
+        loadAdminMedicines();
+        break;
+      case 'page-admin-medicines':
+        AppState.admin.medicinesPage = Number(el.dataset.page || 1);
+        loadAdminMedicines();
+        break;
+      case 'open-add-medicine-catalog-modal':
+        openAdminMedicineModal(null);
+        break;
+      case 'open-edit-medicine-catalog-modal': {
+        const med = AppState.admin.medicines.find(m => m.id === el.dataset.id);
+        if (med) openAdminMedicineModal(med);
+        break;
+      }
+    }
+  });
+
+  root.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-submit-action]');
+    if (!form) return;
+    event.preventDefault();
+    const action = form.dataset.submitAction;
+
+    switch (action) {
+      case 'auth-submit':
+        handleLogin();
+        break;
+
+      case 'save-patient-profile': {
+        const id = form.dataset.id;
+        const fd = new FormData(form);
+        const body = {
+          fullName: String(fd.get('fullName') || '').trim(),
+          phone: String(fd.get('phone') || '').trim(),
+          gender: String(fd.get('gender') || 'MALE'),
+        };
+        for (const opt of [
+          'dateOfBirth',
+          'idCardNumber',
+          'insuranceNumber',
+          'bloodType',
+          'address',
+          'emergencyContactName',
+          'emergencyContactPhone',
+          'allergies',
+          'chronicDiseases',
+          'medicalHistory',
+        ]) {
+          const val = String(fd.get(opt) || '').trim();
+          if (val) body[opt] = val;
+        }
+        try {
+          const updated = await apiData(`/patients/${id}`, { method: 'PATCH', body });
+          AppState.patient.profile = updated;
+          if (AppState.currentUser) AppState.currentUser.fullName = updated.fullName;
+          showToast('Đã lưu hồ sơ sức khỏe thành công.', 'success');
+          render();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+
+      case 'quick-checkin': {
+        const bookingCode = String(new FormData(form).get('bookingCode') || '').trim();
+        if (!bookingCode) return;
+        try {
+          const data = await apiData('/reception/check-in', {
+            method: 'POST',
+            body: { bookingCode },
+          });
+          showToast(
+            `Check-in thành công cho ${data.appointment?.patient?.fullName || bookingCode}! STT #${String(data.priorityNumber || 1).padStart(2, '0')}`,
+            'success',
+          );
+          form.reset();
+          loadReceptionistAppointments();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+
+      case 'doctor-bulk-schedule': {
+        const doc = await resolveCurrentDoctorProfile();
+        if (!doc?.id) {
+          showToast('Không xác định được hồ sơ bác sĩ.', 'error');
+          return;
+        }
+        const fd = new FormData(form);
+        try {
+          const created = await apiData('/doctors/schedules/bulk', {
+            method: 'POST',
+            body: {
+              doctorId: doc.id,
+              workDate: String(fd.get('workDate')),
+              shiftStartTime: String(fd.get('shiftStartTime')),
+              shiftEndTime: String(fd.get('shiftEndTime')),
+              slotDurationMinutes: Number(fd.get('slotDurationMinutes') || 30),
+              maxPatientsPerSlot: Number(fd.get('maxPatientsPerSlot') || 3),
+              ...(String(fd.get('roomNumber') || '').trim()
+                ? { roomNumber: String(fd.get('roomNumber')).trim() }
+                : {}),
+            },
+          });
+          AppState.doctor.scheduleDate = String(fd.get('workDate'));
+          showToast(`Đã tạo ${(created || []).length} khung giờ khám mới.`, 'success');
+          loadDoctorSchedules();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+
+      case 'admin-bulk-schedule': {
+        const doctorId = form.dataset.doctorId;
+        const fd = new FormData(form);
+        try {
+          const created = await apiData('/doctors/schedules/bulk', {
+            method: 'POST',
+            body: {
+              doctorId,
+              workDate: String(fd.get('workDate')),
+              shiftStartTime: String(fd.get('shiftStartTime')),
+              shiftEndTime: String(fd.get('shiftEndTime')),
+              slotDurationMinutes: Number(fd.get('slotDurationMinutes') || 30),
+              maxPatientsPerSlot: Number(fd.get('maxPatientsPerSlot') || 3),
+              ...(String(fd.get('roomNumber') || '').trim()
+                ? { roomNumber: String(fd.get('roomNumber')).trim() }
+                : {}),
+            },
+          });
+          AppState.admin.scheduleDate = String(fd.get('workDate'));
+          showToast(`Đã mở ${(created || []).length} slot khám cho bác sĩ.`, 'success');
+          loadAdminSchedules();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+
+      case 'cashier-apply-discount': {
+        const examId = form.dataset.examId;
+        const invoiceId = form.dataset.invoiceId;
+        const fd = new FormData(form);
+        try {
+          await apiData(`/invoices/generate-from-examination/${examId}`, {
+            method: 'POST',
+            body: {
+              insuranceCovered: Number(fd.get('insuranceCovered') || 0),
+              discountAmount: Number(fd.get('discountAmount') || 0),
+            },
+          });
+          showToast('Đã cập nhật khấu trừ BHYT / giảm giá trên hóa đơn.', 'success');
+          loadCashierInvoiceDetail(invoiceId);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        break;
+      }
+    }
+  });
+
+  root.addEventListener('change', event => {
+    const el = event.target.closest('[data-change-action]');
+    if (!el) return;
+    const action = el.dataset.changeAction;
+
+    switch (action) {
+      case 'select-booking-date':
+        AppState.booking.date = el.value;
+        AppState.booking.scheduleId = null;
+        AppState.booking.time = null;
+        loadBookingSlots();
+        break;
+      case 'filter-patient-appointments':
+        AppState.patient.appointmentsList.statusFilter = el.value;
+        AppState.patient.appointmentsList.page = 1;
+        loadPatientAppointments();
+        break;
+      case 'rec-filter-change':
+        AppState.receptionist.filters[el.dataset.filter] = el.value;
+        AppState.receptionist.filters.page = 1;
+        loadReceptionistAppointments();
+        break;
+      case 'rec-patient-search':
+        AppState.receptionist.patientSearch = el.value;
+        AppState.receptionist.patientPage = 1;
+        loadReceptionistPatients();
+        break;
+      case 'doctor-queue-date':
+        AppState.doctor.queueDate = el.value;
+        loadDoctorQueue();
+        break;
+      case 'doctor-schedule-filter-date':
+        AppState.doctor.scheduleDate = el.value;
+        loadDoctorSchedules();
+        break;
+      case 'tech-filter-change':
+        AppState.technician.filters[el.dataset.filter] = el.value;
+        AppState.technician.filters.page = 1;
+        loadTechnicianQueue();
+        break;
+      case 'cashier-filter-change':
+        AppState.cashier.filters[el.dataset.filter] = el.value;
+        AppState.cashier.filters.page = 1;
+        loadCashierInvoices();
+        break;
+      case 'pharmacy-filter-change':
+        AppState.pharmacist.filters[el.dataset.filter] = el.value;
+        AppState.pharmacist.filters.page = 1;
+        loadPharmacyQueue();
+        break;
+      case 'admin-overview-filter':
+        AppState.admin.overviewFilters[el.dataset.filter] = el.value;
+        loadAdminOverview();
+        break;
+      case 'admin-sched-doctor':
+        AppState.admin.scheduleDoctorId = el.value;
+        loadAdminSchedules();
+        break;
+      case 'admin-sched-date':
+        AppState.admin.scheduleDate = el.value;
+        loadAdminSchedules();
+        break;
+    }
+  });
+
+  root.addEventListener('input', event => {
+    const el = event.target.closest('[data-input-action]');
+    if (!el) return;
+    const action = el.dataset.inputAction;
+
+    switch (action) {
+      case 'update-booking-reason': {
+        AppState.booking.reason = el.value;
+        const nextBtn = document.querySelector('.wizard-actions .btn-primary');
+        if (nextBtn) {
+          nextBtn.disabled = !AppState.booking.scheduleId || el.value.trim().length < 5;
+        }
+        break;
+      }
+      case 'exam-auto-save':
+        scheduleExamAutoSave(el.dataset.id);
+        break;
+      case 'cashier-cash-input': {
+        AppState.cashier.cashReceived = el.value;
+        const received = Number(el.value || 0);
+        const due = Number(el.dataset.due || 0);
+        const change = received - due;
+        const changeEl = document.getElementById('changeAmount');
+        if (changeEl) {
+          changeEl.textContent =
+            change >= 0
+              ? `${change.toLocaleString('vi-VN')} VNĐ`
+              : `Còn thiếu: ${Math.abs(change).toLocaleString('vi-VN')} VNĐ`;
+          changeEl.style.color = change >= 0 ? 'var(--success)' : 'var(--danger)';
+        }
+        break;
+      }
+      case 'cashier-pos-ref':
+        AppState.cashier.paymentReference = el.value;
+        break;
+    }
+  });
+}
+
+/* ============================================================
+   COMPATIBILITY BRIDGE & BOOTSTRAP
+   ============================================================ */
+
+bindAuthApp({
+  state: AppState,
+  navigate,
+  render,
+  showToast,
+  resetSessionState,
+  prepareLogout,
+});
+
+if (typeof window !== 'undefined') {
+  window.AppState = AppState;
+  window.AUTH_ROLES = AUTH_ROLES;
+  window.AUTH_STORAGE_KEY = AUTH_STORAGE_KEY;
+  window.navigate = navigate;
+  window.render = render;
+  window.handleLogout = handleLogout;
+  window.handleLogin = handleLogin;
+  window.setAuthMode = setAuthMode;
+  window.authRequest = authRequest;
+  window.saveAuthTokens = saveAuthTokens;
+  window.showToast = showToast;
+  window.formatDate = formatDate;
+  window.money = money;
+  Object.defineProperty(window, 'authTokens', {
+    configurable: true,
+    get: () => getAuthTokens(),
+  });
+}
+
+window.addEventListener('hashchange', () => {
+  const { view, params } = parseHash();
+  if (view && view !== AppState.currentView) {
+    navigate(view, null, params, { updateHash: false });
+  }
+});
+
+document.addEventListener('DOMContentLoaded', async () => {
+  bindGlobalUiEvents();
+  setupEventDelegation();
+  if (getAuthTokens()?.accessToken) {
+    await restoreAuth();
+  }
+  const { view, params } = parseHash();
+  if (view === 'login' && AppState.currentUser && AppState.currentRole) {
+    navigate(DEFAULT_VIEW_BY_ROLE[AppState.currentRole] || 'landing', AppState.currentRole);
+    return;
+  }
+  if (
+    AppState.currentUser &&
+    AppState.currentRole &&
+    view !== 'landing' &&
+    view.split('-')[0] !== AppState.currentRole
+  ) {
+    showToast('Tài khoản không có quyền truy cập mục này.', 'warning');
+    navigate(DEFAULT_VIEW_BY_ROLE[AppState.currentRole] || 'landing', AppState.currentRole);
+    return;
+  }
+  navigate(view, null, params, { updateHash: false });
 });

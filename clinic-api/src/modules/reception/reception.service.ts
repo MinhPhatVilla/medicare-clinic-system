@@ -15,14 +15,17 @@
  */
 
 import { In } from 'typeorm';
+import { randomBytes } from 'crypto';
 import { AppDataSource } from '../../config/database';
 import { Appointment, AppointmentStatus, AppointmentType } from '../../models/Appointment.entity';
 import { Patient, Gender } from '../../models/Patient.entity';
 import { Doctor } from '../../models/Doctor.entity';
 import { Examination, ExaminationStatus } from '../../models/Examination.entity';
 import { User } from '../../models/User.entity';
-import { BadRequestError, NotFoundError } from '../../exceptions/AppError';
+import { BadRequestError, ConflictError, NotFoundError } from '../../exceptions/AppError';
 import { paginate, PaginatedResult } from '../../utils/pagination';
+import { clinicDate, clinicTime, escapeLike } from '../../utils/validation';
+import { normalizePhoneNumber } from '../../utils/phone.util';
 import type {
   SearchTodayAppointmentsDto,
   CheckInDto,
@@ -40,24 +43,17 @@ export class ReceptionService {
   private examRepo = AppDataSource.getRepository(Examination);
 
   /**
-   * Helper: Lấy chuỗi ngày hiện tại (YYYY-MM-DD)
+   * Helper: Lấy chuỗi ngày hiện tại (YYYY-MM-DD) theo Asia/Ho_Chi_Minh
    */
   private getTodayString(): string {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    return clinicDate();
   }
 
   /**
-   * Helper: Lấy chuỗi giờ hiện tại (HH:mm)
+   * Helper: Lấy chuỗi giờ hiện tại (HH:mm) theo Asia/Ho_Chi_Minh
    */
   private getCurrentTimeString(): string {
-    const now = new Date();
-    const hours = String(now.getHours()).padStart(2, '0');
-    const minutes = String(now.getMinutes()).padStart(2, '0');
-    return `${hours}:${minutes}`;
+    return clinicTime();
   }
 
   /**
@@ -67,7 +63,7 @@ export class ReceptionService {
     query: SearchTodayAppointmentsDto,
   ): Promise<PaginatedResult<Appointment>> {
     const targetDate = query.date || this.getTodayString();
-    const rawSearch = query.query.trim();
+    const rawSearch = query.query?.trim();
 
     const qb = this.appointmentRepo
       .createQueryBuilder('appointment')
@@ -77,11 +73,14 @@ export class ReceptionService {
       .leftJoinAndSelect('doctor.user', 'doctorUser')
       .leftJoinAndSelect('appointment.schedule', 'schedule')
       .leftJoinAndSelect('appointment.examination', 'examination')
-      .where('appointment.appointmentDate = :targetDate', { targetDate })
-      .andWhere(
-        '(appointment.bookingCode ILIKE :search OR patient.phone ILIKE :search OR patient.idCardNumber ILIKE :search OR patientUser.phone ILIKE :search OR patientUser.fullName ILIKE :search)',
-        { search: `%${rawSearch}%` },
+      .where('appointment.appointmentDate = :targetDate', { targetDate });
+
+    if (rawSearch) {
+      qb.andWhere(
+        "(appointment.bookingCode ILIKE :search ESCAPE '\\' OR patient.phone ILIKE :search ESCAPE '\\' OR patient.idCardNumber ILIKE :search ESCAPE '\\' OR patientUser.phone ILIKE :search ESCAPE '\\' OR patientUser.fullName ILIKE :search ESCAPE '\\')",
+        { search: `%${escapeLike(rawSearch)}%` },
       );
+    }
 
     if (query.doctorId) {
       qb.andWhere('appointment.doctorId = :doctorId', { doctorId: query.doctorId });
@@ -130,6 +129,10 @@ export class ReceptionService {
         throw new NotFoundError('Không tìm thấy lịch hẹn phù hợp để check-in');
       }
 
+      if (!appointment.patient?.isActive) {
+        throw new BadRequestError('Hồ sơ bệnh nhân đã bị vô hiệu hóa, không thể check-in');
+      }
+
       // 2. Kiểm tra trạng thái lịch hẹn
       if (appointment.status === AppointmentStatus.CHECKED_IN) {
         // Đã check-in trước đó: Tìm MedicalRecord hiện có và trả về
@@ -146,12 +149,20 @@ export class ReceptionService {
         };
       }
 
-      if (![AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED].includes(appointment.status)) {
-        throw new BadRequestError('Lịch hẹn này đã bị hủy, không thể check-in');
-      }
-
       if (appointment.status === AppointmentStatus.COMPLETED) {
         throw new BadRequestError('Lịch hẹn này đã hoàn tất khám bệnh');
+      }
+
+      if (appointment.status === AppointmentStatus.IN_PROGRESS) {
+        throw new BadRequestError('Lịch hẹn này đang trong quá trình khám bệnh, không thể check-in');
+      }
+
+      if (appointment.status === AppointmentStatus.NO_SHOW) {
+        throw new BadRequestError('Lịch hẹn này đã quá giờ hoặc vắng mặt, không thể check-in');
+      }
+
+      if (![AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED].includes(appointment.status)) {
+        throw new BadRequestError('Lịch hẹn này đã bị hủy, không thể check-in');
       }
 
       // 3. Tự động tính Số Thứ Tự (STT / priorityNumber) trong ngày theo Bác sĩ
@@ -236,33 +247,51 @@ export class ReceptionService {
 
       if (dto.patientId) {
         patient = await manager.getRepository(Patient).findOne({
-          where: { id: dto.patientId },
+          where: { id: dto.patientId, isActive: true },
           relations: ['user'],
         });
         if (!patient) {
           throw new NotFoundError('Hồ sơ bệnh nhân không tồn tại');
         }
       } else if (dto.phone) {
+        const normalizedPhone = normalizePhoneNumber(dto.phone);
+        await manager.query('SELECT pg_advisory_xact_lock(72001, hashtext($1))', [normalizedPhone]);
+        const trimmedIdCard = dto.idCardNumber?.trim();
+        if (trimmedIdCard) {
+          await manager.query('SELECT pg_advisory_xact_lock(72002, hashtext($1))', [trimmedIdCard]);
+        }
+
         // Kiểm tra xem số điện thoại này đã có hồ sơ chưa để tái sử dụng
         patient = await manager.getRepository(Patient).findOne({
-          where: { phone: dto.phone },
+          where: { phone: normalizedPhone, isActive: true },
           relations: ['user'],
         });
 
         if (!patient) {
-          // Tạo mới hồ sơ bệnh nhân vãng lai
-          const rand = Math.floor(Math.random() * 9000) + 1000;
-          const patientCode = `BN-${this.getTodayString().replace(/-/g, '')}-${rand}`;
+          if (trimmedIdCard) {
+            const existingIdCard = await manager.getRepository(Patient).findOne({
+              where: { idCardNumber: trimmedIdCard, isActive: true },
+            });
+            if (existingIdCard) {
+              throw new ConflictError(
+                `Số CCCD/CMND "${trimmedIdCard}" đã tồn tại trong hệ thống (Bệnh nhân: ${existingIdCard.fullName} - Mã: ${existingIdCard.patientCode})`,
+              );
+            }
+          }
+
+          // Tạo mới hồ sơ bệnh nhân vãng lai (tránh trùng mã BN-* bằng 8 byte ngẫu nhiên)
+          const patientCode = `BN-${randomBytes(8).toString('hex').toUpperCase()}`;
 
           patient = manager.getRepository(Patient).create({
             patientCode,
             fullName: dto.fullName!,
-            phone: dto.phone,
+            phone: normalizedPhone,
             dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
             gender: dto.gender || Gender.MALE,
-            idCardNumber: dto.idCardNumber,
+            idCardNumber: trimmedIdCard,
             address: dto.address,
             medicalHistory: dto.medicalHistory,
+            isActive: true,
           });
 
           patient = await manager.getRepository(Patient).save(patient);
@@ -294,7 +323,7 @@ export class ReceptionService {
 
       // 4. Sinh mã phiếu khám (bookingCode)
       const dateNoHyphen = todayStr.replace(/-/g, '');
-      const randSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+      const randSuffix = randomBytes(3).toString('hex').toUpperCase();
       const bookingCode = `PKB-${dateNoHyphen}-W${nextSTT}-${randSuffix}`;
 
       // 5. Tạo Appointment với trạng thái CHECKED_IN

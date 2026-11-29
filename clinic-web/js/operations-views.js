@@ -1,243 +1,1328 @@
-/* Reception, billing and management presentation. */
-function renderReceptionistDashboard() {
-  const appointments = MOCK_DATA.appointments;
-  const checkedIn = appointments.filter(a => a.status === 'checked-in').length;
-  const pending = appointments.filter(a => ['pending', 'confirmed'].includes(a.status)).length;
-  return /* HTML */ `${pageHeader('QUẦY TIẾP NHẬN', 'Tiếp nhận bệnh nhân', 'Lịch hẹn, check-in và điều phối khám.', button('Tiếp nhận vãng lai', 'openWalkInModal()', 'user-round-plus'))}
+/* Operational workspace views for RECEPTIONIST, CASHIER, PHARMACIST & ADMIN/MANAGER (100% real API state). */
+import { getClinicToday } from './api.js';
+import {
+  actionButton,
+  badge,
+  doctorAvatar,
+  emptyState,
+  escapeHtml,
+  formatDate,
+  formatDateTime,
+  formatTime,
+  genderLabel,
+  icon,
+  iconButton,
+  money,
+  pageHeader,
+  paginationBar,
+  paymentMethodLabel,
+  serviceTypeLabel,
+  stat,
+  statusBadge,
+  summaryLine,
+  table,
+} from './ui.js';
+
+/* ============================================================
+   1. RECEPTIONIST WORKSPACE
+   ============================================================ */
+
+export function renderReceptionistDashboard(state) {
+  const rec = state.receptionist;
+  const items = rec.appointments || [];
+  const pagination = rec.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 };
+  const filters = rec.filters;
+
+  const checkedInCount = items.filter(a => ['CHECKED_IN', 'IN_PROGRESS'].includes(a.status)).length;
+  const waitingCheckIn = items.filter(a => ['PENDING', 'CONFIRMED'].includes(a.status)).length;
+  const completedCount = items.filter(a => a.status === 'COMPLETED').length;
+
+  return /* HTML */ `${pageHeader(
+    'QUẦY TIẾP NHẬN',
+    'Tiếp nhận bệnh nhân',
+    `Ngày ${formatDate(filters.date || getClinicToday())} · Tra cứu lịch hẹn, check-in cấp STT và tiếp nhận vãng lai.`,
+    actionButton('Tiếp nhận vãng lai', 'open-walk-in-modal', { iconName: 'user-round-plus' }),
+  )}
     <div class="stats-grid">
-      ${stat('Lịch hẹn', appointments.length, 'calendar-days')}${stat('Đã tiếp nhận', checkedIn, 'user-round-check', 'green')}${stat('Chờ tiếp nhận', pending, 'clock-3', 'amber')}${stat('Doanh thu hôm nay', '8,5 triệu', 'wallet', 'rose')}
+      ${stat('Lịch hẹn tìm thấy', String(pagination.total || items.length), 'calendar-days')}
+      ${stat('Chờ check-in (trang)', String(waitingCheckIn), 'clock-3', 'amber')}
+      ${stat('Đã check-in / Đang khám', String(checkedInCount), 'user-round-check', 'blue')}
+      ${stat('Đã hoàn tất', String(completedCount), 'clipboard-check', 'green')}
     </div>
+
     <section class="surface check-in-section">
       <div>
-        <h2>Check-in nhanh</h2>
-        <p class="muted small">Mã lịch hẹn trên phiếu khám của bệnh nhân.</p>
+        <h2>Check-in nhanh bằng mã phiếu khám</h2>
+        <p class="muted small">Nhập mã PKB trên phiếu hẹn hoặc quét QR để cấp STT tức thì.</p>
       </div>
-      <form class="check-in-form" onsubmit="event.preventDefault(); handleQuickCheckIn()">
+      <form class="check-in-form" data-submit-action="quick-checkin">
         <label class="sr-only" for="quickCheckInInput">Mã lịch hẹn</label>
         <div class="input-icon">
-          ${icon('qr-code')}<input
+          ${icon('qr-code')}
+          <input
             id="quickCheckInInput"
+            name="bookingCode"
             class="form-input"
-            placeholder="Nhập mã lịch hẹn"
+            placeholder="Nhập mã lịch hẹn (VD: PKB-...)"
             autocomplete="off"
             required
           />
         </div>
-        <button class="btn btn-primary" type="submit">${icon('check')} Check-in</button>
+        <button class="btn btn-primary" type="submit">${icon('check')}<span>Check-in</span></button>
       </form>
     </section>
+
     <section class="surface">
-      <div class="section-heading">
+      <div class="section-heading wrap">
         <h2>Danh sách lịch hẹn</h2>
-        <div class="input-icon search-field">
-          ${icon('search')}<label class="sr-only" for="searchReceptionistApt"
-            >Tìm bệnh nhân, mã lịch hẹn</label
-          ><input
-            id="searchReceptionistApt"
+        ${actionButton('Làm mới', 'refresh-receptionist-apts', {
+          iconName: 'refresh-cw',
+          variant: 'secondary small',
+        })}
+      </div>
+
+      <div class="filter-bar">
+        <div class="field">
+          <label for="recSearchQuery">Tìm theo mã PKB hoặc SĐT</label>
+          <input
+            id="recSearchQuery"
             class="form-input"
-            placeholder="Tìm tên hoặc mã lịch hẹn"
-            oninput="filterReceptionistApt(this.value)"
+            placeholder="Nhập SĐT hoặc mã PKB..."
+            value="${escapeHtml(filters.query)}"
+            data-change-action="rec-filter-change"
+            data-filter="query"
           />
         </div>
+        <div class="field">
+          <label for="recFilterDate">Ngày khám</label>
+          <input
+            id="recFilterDate"
+            type="date"
+            class="form-input"
+            value="${escapeHtml(filters.date)}"
+            data-change-action="rec-filter-change"
+            data-filter="date"
+          />
+        </div>
+        <div class="field">
+          <label for="recFilterStatus">Trạng thái</label>
+          <select
+            id="recFilterStatus"
+            class="form-input"
+            data-change-action="rec-filter-change"
+            data-filter="status"
+          >
+            <option value="">Tất cả trạng thái</option>
+            ${['PENDING', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'NO_SHOW']
+              .map(
+                s =>
+                  `<option value="${s}" ${filters.status === s ? 'selected' : ''}>${escapeHtml(s)}</option>`,
+              )
+              .join('')}
+          </select>
+        </div>
       </div>
-      ${table(['Bệnh nhân / Mã lịch hẹn', 'Lịch khám', 'Bác sĩ / Chuyên khoa', 'Trạng thái', 'Thao tác'], appointments.map(a => `<tr><td><strong>${escapeHtml(a.patient)}</strong><small>${escapeHtml(a.code)}</small></td><td><strong>${escapeHtml(a.time)}</strong><small>${formatDate(a.date)}</small></td><td>${escapeHtml(a.doctor)}<small>${escapeHtml(a.specialty)}</small></td><td>${statusBadge(a.status)}</td><td><div class="actions">${['pending', 'confirmed'].includes(a.status) ? button('Tiếp nhận', `checkInAppointmentById(${a.id})`, 'check', 'secondary small') : a.status === 'completed' ? button('Thu ngân', `openAppointmentBill(${a.id})`, 'wallet', 'secondary small') : a.status === 'checked-in' ? badge('Chờ khám', 'info') : ''}</div></td></tr>`).join(''), 'receptionistAptTbody')}
+
+      ${
+        state.loading.receptionistApts && items.length === 0
+          ? `<p class="muted">Đang tải danh sách lịch hẹn...</p>`
+          : items.length
+            ? table(
+                ['Bệnh nhân / Mã lịch hẹn', 'Lịch khám', 'Bác sĩ / Chuyên khoa', 'Trạng thái', 'Thao tác'],
+                items
+                  .map(a => {
+                    const patientName = a.patient?.fullName || 'Bệnh nhân';
+                    const phone = a.patient?.phone || '';
+                    const doctorName = a.doctor?.fullName || a.doctor?.user?.fullName || 'Bác sĩ';
+                    const specialty = a.doctor?.specialty || '';
+                    const canCheckIn = ['PENDING', 'CONFIRMED'].includes(a.status);
+                    return `<tr>
+                      <td>
+                        <strong>${escapeHtml(patientName)}</strong>
+                        <small>${escapeHtml(a.bookingCode || '')}${phone ? ` · ${escapeHtml(phone)}` : ''}</small>
+                      </td>
+                      <td>
+                        <strong>${escapeHtml(formatTime(a.appointmentTime))}</strong>
+                        <small>${escapeHtml(formatDate(a.appointmentDate))}</small>
+                      </td>
+                      <td>
+                        ${escapeHtml(doctorName)}
+                        <small>${escapeHtml(specialty)}${a.schedule?.roomNumber ? ` · ${escapeHtml(a.schedule.roomNumber)}` : ''}</small>
+                      </td>
+                      <td>
+                        ${statusBadge(a.status)}
+                        ${a.priorityNumber ? `<small>STT #${String(a.priorityNumber).padStart(2, '0')}</small>` : ''}
+                      </td>
+                      <td>
+                        <div class="actions">
+                          ${
+                            canCheckIn
+                              ? actionButton('Tiếp nhận', 'checkin-appointment', {
+                                  iconName: 'check',
+                                  variant: 'primary small',
+                                  data: { id: a.id },
+                                })
+                              : a.priorityNumber
+                                ? badge(`STT #${String(a.priorityNumber).padStart(2, '0')}`, 'info')
+                                : ''
+                          }
+                        </div>
+                      </td>
+                    </tr>`;
+                  })
+                  .join(''),
+              )
+            : emptyState('calendar-days', 'Chưa có lịch hẹn nào', 'Thử thay đổi bộ lọc ngày hoặc tiếp nhận bệnh nhân vãng lai.')
+      }
+      ${paginationBar(pagination, 'page-receptionist-apts')}
     </section>`;
 }
 
-function renderReceptionistBilling() {
-  const patient = AppState.activeBillingPatient || {
-    name: 'Nguyễn Văn An',
-    doctor: 'TS.BS Trần Thị Minh',
-    code: 'LH-20260913-001',
-  };
-  const method = AppState.billingPaymentMethod || 'cash';
-  const orders = AppState.examination.clsOrders || [];
-  const medicines = AppState.examination.prescriptions || [];
-  const clsTotal = orders.reduce((sum, item) => sum + item.price, 0);
-  const medTotal = medicines.reduce((sum, item) => sum + item.price, 0);
+export function renderReceptionistPatients(state) {
+  const rec = state.receptionist;
+  const items = rec.patients || [];
+  const pagination = rec.patientsPagination || { page: 1, limit: 10, total: 0, totalPages: 1 };
+
+  return /* HTML */ `${pageHeader(
+    'QUẢN LÝ BỆNH NHÂN',
+    'Hồ sơ bệnh nhân',
+    'Tra cứu theo tên, SĐT, mã BN-, CCCD, BHYT hoặc tạo/cập nhật hồ sơ mới.',
+    actionButton('Thêm bệnh nhân mới', 'open-create-patient-modal', { iconName: 'user-plus' }),
+  )}
+    <div class="filter-bar">
+      <div class="field">
+        <label for="recPatientSearch">Tìm kiếm bệnh nhân</label>
+        <input
+          id="recPatientSearch"
+          class="form-input"
+          placeholder="Tên, SĐT, mã BN-..., CCCD..."
+          value="${escapeHtml(rec.patientSearch)}"
+          data-change-action="rec-patient-search"
+        />
+      </div>
+      <div class="filter-actions">
+        ${actionButton('Làm mới', 'refresh-receptionist-patients', {
+          iconName: 'refresh-cw',
+          variant: 'secondary',
+        })}
+      </div>
+    </div>
+
+    <section class="surface">
+      ${
+        state.loading.receptionistPatients && items.length === 0
+          ? `<p class="muted">Đang tải hồ sơ bệnh nhân...</p>`
+          : items.length
+            ? table(
+                ['Mã BN / Họ tên', 'Liên hệ', 'Ngày sinh / Giới tính', 'CCCD / BHYT', 'Thao tác'],
+                items
+                  .map(
+                    p => `<tr>
+                      <td>
+                        <strong>${escapeHtml(p.fullName)}</strong>
+                        <small>${escapeHtml(p.patientCode || '')}</small>
+                      </td>
+                      <td>
+                        ${escapeHtml(p.phone || '')}
+                        <small>${escapeHtml(p.address || 'Chưa cập nhật địa chỉ')}</small>
+                      </td>
+                      <td>
+                        ${escapeHtml(formatDate(p.dateOfBirth))}
+                        <small>${escapeHtml(genderLabel(p.gender))}${p.bloodType ? ` · Nhóm máu ${escapeHtml(p.bloodType)}` : ''}</small>
+                      </td>
+                      <td>
+                        ${escapeHtml(p.idCardNumber || 'Chưa có CCCD')}
+                        <small>${escapeHtml(p.insuranceNumber || 'Không có BHYT')}</small>
+                      </td>
+                      <td>
+                        <div class="actions">
+                          ${actionButton('Sửa hồ sơ', 'open-edit-patient-modal', {
+                            iconName: 'pencil',
+                            variant: 'secondary small',
+                            data: { id: p.id },
+                          })}
+                        </div>
+                      </td>
+                    </tr>`,
+                  )
+                  .join(''),
+              )
+            : emptyState('users', 'Không tìm thấy hồ sơ bệnh nhân', 'Vui lòng thử từ khóa khác hoặc tạo bệnh nhân mới.')
+      }
+      ${paginationBar(pagination, 'page-receptionist-patients')}
+    </section>`;
+}
+
+/* ============================================================
+   2. CASHIER WORKSPACE
+   ============================================================ */
+
+export function renderCashierDashboard(state) {
+  const cash = state.cashier;
+  const items = cash.invoices || [];
+  const pagination = cash.pagination || { page: 1, limit: 15, total: 0, totalPages: 1 };
+  const filters = cash.filters;
+
+  const pendingCount = items.filter(i => ['PENDING', 'PARTIALLY_PAID'].includes(i.status)).length;
+  const paidCount = items.filter(i => i.status === 'PAID').length;
+  const totalPageAmount = items
+    .filter(i => i.status === 'PAID')
+    .reduce((sum, i) => sum + Number(i.totalAmount || 0), 0);
+
+  return /* HTML */ `${pageHeader(
+    'QUẦY THU NGÂN',
+    'Quản lý hóa đơn & thanh toán',
+    'Thu trước CLS, áp BHYT/giảm trừ, quyết toán CASH / VietQR / POS, xuất PDF Unicode & bản in nhiệt 42 cột.',
+    actionButton('Làm mới danh sách', 'refresh-cashier-invoices', {
+      iconName: 'refresh-cw',
+      variant: 'secondary',
+    }),
+  )}
+    <div class="stats-grid">
+      ${stat('Tổng hóa đơn', String(pagination.total || items.length), 'receipt-text')}
+      ${stat('Chờ quyết toán (trang)', String(pendingCount), 'clock-3', 'amber')}
+      ${stat('Đã thanh toán (trang)', String(paidCount), 'check-circle-2', 'green')}
+      ${stat('Đã thu trên trang', money(totalPageAmount), 'wallet', 'blue')}
+    </div>
+
+    <div class="filter-bar">
+      <div class="field">
+        <label for="cashierKeyword">Từ khóa (Mã HĐ / Mã BN / SĐT / Mã PKB)</label>
+        <input
+          id="cashierKeyword"
+          class="form-input"
+          placeholder="Nhập mã hóa đơn, tên BN, SĐT, PKB..."
+          value="${escapeHtml(filters.keyword)}"
+          data-change-action="cashier-filter-change"
+          data-filter="keyword"
+        />
+      </div>
+      <div class="field">
+        <label for="cashierStatus">Trạng thái hóa đơn</label>
+        <select
+          id="cashierStatus"
+          class="form-input"
+          data-change-action="cashier-filter-change"
+          data-filter="status"
+        >
+          <option value="">Tất cả trạng thái</option>
+          ${['PENDING', 'PAID', 'PARTIALLY_PAID', 'CANCELLED', 'REFUNDED']
+            .map(
+              s =>
+                `<option value="${s}" ${filters.status === s ? 'selected' : ''}>${escapeHtml(s)}</option>`,
+            )
+            .join('')}
+        </select>
+      </div>
+    </div>
+
+    <section class="surface">
+      ${
+        state.loading.cashierList && items.length === 0
+          ? `<p class="muted">Đang tải danh sách hóa đơn...</p>`
+          : items.length
+            ? table(
+                ['Số hóa đơn', 'Bệnh nhân', 'Bác sĩ / Lịch hẹn', 'Tổng tiền / Đã thu trước', 'Trạng thái', 'Thao tác'],
+                items
+                  .map(inv => {
+                    const patient = inv.patient || {};
+                    const doc = inv.examination?.doctor || {};
+                    const isPaid = inv.status === 'PAID';
+                    return `<tr>
+                      <td>
+                        <strong>${escapeHtml(inv.invoiceNumber)}</strong>
+                        <small>${escapeHtml(formatDateTime(inv.createdAt))}</small>
+                      </td>
+                      <td>
+                        <strong>${escapeHtml(patient.fullName || 'Bệnh nhân')}</strong>
+                        <small>${escapeHtml(patient.patientCode || '')}${patient.phone ? ` · ${escapeHtml(patient.phone)}` : ''}</small>
+                      </td>
+                      <td>
+                        ${escapeHtml(doc.fullName || 'Khám chuyên khoa')}
+                        <small>${escapeHtml(inv.appointment?.bookingCode || '')}</small>
+                      </td>
+                      <td class="numeric">
+                        <strong>${escapeHtml(money(inv.totalAmount))}</strong>
+                        <small>Thu trước CLS: ${escapeHtml(money(inv.prepaidAmount || 0))}</small>
+                      </td>
+                      <td>
+                        ${statusBadge(inv.status)}
+                        ${inv.dischargedAt ? `<small>Đã xuất viện</small>` : ''}
+                      </td>
+                      <td>
+                        <div class="actions">
+                          ${actionButton(isPaid ? 'Chi tiết' : 'Thu tiền', 'open-cashier-invoice', {
+                            iconName: isPaid ? 'eye' : 'wallet',
+                            variant: isPaid ? 'secondary small' : 'primary small',
+                            data: { id: inv.id },
+                          })}
+                          ${
+                            isPaid
+                              ? `${iconButton('Tải hóa đơn PDF', 'download-invoice-pdf', 'file-down', {
+                                  data: { id: inv.id, code: inv.invoiceNumber },
+                                })}
+                                ${iconButton('In nhiệt 42 cột', 'open-thermal-preview', 'printer', {
+                                  data: { id: inv.id, code: inv.invoiceNumber },
+                                })}`
+                              : ''
+                          }
+                        </div>
+                      </td>
+                    </tr>`;
+                  })
+                  .join(''),
+              )
+            : emptyState('receipt-text', 'Chưa có hóa đơn phù hợp', 'Các hóa đơn phát sinh từ ca khám hoặc thu trước CLS sẽ xuất hiện tại đây.')
+      }
+      ${paginationBar(pagination, 'page-cashier-invoices')}
+    </section>`;
+}
+
+export function renderCashierInvoice(state) {
+  const detail = state.cashier.activeInvoiceDetail;
+  if (state.loading.cashierDetail && !detail) {
+    return `${pageHeader('THU NGÂN', 'Chi tiết hóa đơn', 'Đang tải bảng kê chi phí...')}<p class="muted">Đang tải dữ liệu...</p>`;
+  }
+  if (!detail?.invoice) {
+    return `${pageHeader(
+      'THU NGÂN',
+      'Chi tiết hóa đơn',
+      'Chưa chọn hóa đơn.',
+      actionButton('Danh sách hóa đơn', 'navigate', {
+        iconName: 'arrow-left',
+        variant: 'primary',
+        data: { view: 'cashier-dashboard', role: 'cashier' },
+      }),
+    )}${emptyState('receipt-text', 'Chưa chọn hóa đơn', 'Vui lòng chọn một hóa đơn từ Danh sách hóa đơn.')}`;
+  }
+
+  const inv = detail.invoice;
+  const breakdown = detail.breakdown || {};
+  const summary = breakdown.summary || {};
+  const serviceOrders = breakdown.serviceOrders || [];
+  const prescription = breakdown.prescription || null;
+  const consultation = breakdown.consultation || {};
+  const patient = inv.patient || {};
+  const examId = inv.examinationId || inv.examination?.id;
+
+  const isPaid = inv.status === 'PAID';
+  const totalAmount = Number(summary.totalAmount ?? inv.totalAmount ?? 0);
+  const prepaidAmount = Number(summary.prepaidAmount ?? inv.prepaidAmount ?? 0);
+  const remainingAmount = Math.max(0, Number(summary.collectedAmount ?? totalAmount - prepaidAmount));
+  const unpaidOrders = serviceOrders.filter(o => o.status === 'ORDERED');
+  const unpaidClsSum = unpaidOrders.reduce((s, o) => s + Number(o.fee || 0), 0);
+
+  const method = state.cashier.paymentMethod || 'CASH';
+  const cashReceived = Number(state.cashier.cashReceived ?? remainingAmount);
+  const changeAmount = cashReceived - remainingAmount;
+
+  const headerActions =
+    actionButton('Danh sách hóa đơn', 'navigate', {
+      iconName: 'arrow-left',
+      variant: 'secondary',
+      data: { view: 'cashier-dashboard', role: 'cashier' },
+    }) +
+    (isPaid
+      ? `${actionButton('Tải hóa đơn PDF', 'download-invoice-pdf', {
+          iconName: 'file-down',
+          variant: 'primary',
+          data: { id: inv.id, code: inv.invoiceNumber },
+        })}
+        ${actionButton('In nhiệt 42 cột', 'open-thermal-preview', {
+          iconName: 'printer',
+          variant: 'secondary',
+          data: { id: inv.id, code: inv.invoiceNumber },
+        })}
+        ${
+          !inv.dischargedAt
+            ? actionButton('Xác nhận xuất viện', 'discharge-invoice', {
+                iconName: 'door-open',
+                variant: 'success',
+                data: { id: inv.id },
+              })
+            : badge('Đã xác nhận xuất viện', 'success')
+        }`
+      : '');
+
   const rows = [
     {
       name: 'Công khám chuyên khoa',
-      detail: 'Phí khám bác sĩ',
+      detail: `${consultation.doctorName || inv.examination?.doctor?.fullName || 'Bác sĩ'} · ${consultation.specialty || ''}`,
       qty: 1,
-      unitPrice: 200000,
-      price: 200000,
+      unitPrice: Number(summary.consultationFee ?? consultation.fee ?? inv.consultationFee ?? 0),
+      total: Number(summary.consultationFee ?? consultation.fee ?? inv.consultationFee ?? 0),
     },
-    ...orders.map(o => ({ ...o, detail: `${o.type} · ${o.status}`, qty: 1, unitPrice: o.price })),
-    ...medicines.map(m => ({
-      ...m,
-      detail: m.doseDetail || m.dose || 'Theo hướng dẫn',
-      unitPrice: m.unitPrice || m.price / m.qty,
+    ...serviceOrders
+      .filter(o => o.status !== 'CANCELLED')
+      .map(o => ({
+        name: o.serviceName,
+        detail: `${serviceTypeLabel(o.serviceType)} · ${o.status}`,
+        qty: 1,
+        unitPrice: Number(o.fee || 0),
+        total: Number(o.fee || 0),
+      })),
+    ...(prescription?.items || []).map(m => ({
+      name: m.medicineName,
+      detail: m.usageInstructions || `${m.dosage || ''}`,
+      qty: Number(m.quantity || 1),
+      unitPrice: Number(m.unitPrice || 0),
+      total: Number(m.totalPrice ?? Number(m.unitPrice || 0) * Number(m.quantity || 1)),
     })),
   ];
-  return /* HTML */ `${pageHeader('THANH TOÁN', 'Quầy thu ngân', `Bảng kê ca khám ${patient.code}`, button('Danh sách bệnh nhân', "navigate('receptionist-dashboard', 'receptionist')", 'arrow-left', 'secondary'))}
-    <div class="alert alert-warning no-print">
-      ${icon('info')}<span>Thanh toán mô phỏng. Không chuyển tiền thật.</span>
-    </div>
+
+  const qrContent = `ANTAM|${inv.invoiceNumber}|${remainingAmount}|${patient.patientCode || ''}`;
+
+  return /* HTML */ `${pageHeader(
+    'QUYẾT TOÁN HÓA ĐƠN',
+    `Hóa đơn ${inv.invoiceNumber}`,
+    `${patient.fullName || 'Bệnh nhân'} (${patient.patientCode || ''}) · Mã hẹn ${inv.appointment?.bookingCode || 'N/A'}`,
+    headerActions,
+  )}
     <div class="billing-layout">
       <div>
         <section class="surface">
-          <div class="section-heading">
-            <h2>Thông tin bệnh nhân</h2>
-            ${badge('Chờ thanh toán', 'warning')}
+          <div class="section-heading wrap">
+            <h2>Thông tin bệnh nhân &amp; giao dịch</h2>
+            ${statusBadge(inv.status)}
           </div>
           <dl class="summary-list">
-            ${summaryLine('Bệnh nhân', patient.name)}${summaryLine('Bác sĩ khám', patient.doctor)}${summaryLine('Mã phiếu khám', `PK-${patient.code.replace('LH-', '')}`)}
+            ${summaryLine('Bệnh nhân', `${patient.fullName || 'N/A'} (${patient.patientCode || ''})`)}
+            ${summaryLine('Số điện thoại', patient.phone || 'N/A')}
+            ${summaryLine('Bác sĩ khám', consultation.doctorName || inv.examination?.doctor?.fullName || 'N/A')}
+            ${summaryLine('Trạng thái ca khám', inv.examination?.isLocked ? 'Đã hoàn tất & khóa' : inv.examination?.status || 'N/A')}
+            ${inv.transactionCode ? summaryLine('Mã giao dịch', inv.transactionCode) : ''}
+            ${inv.paymentMethod ? summaryLine('Phương thức', paymentMethodLabel(inv.paymentMethod)) : ''}
+            ${inv.paidAt ? summaryLine('Thời điểm thanh toán', formatDateTime(inv.paidAt)) : ''}
+            ${inv.dischargedAt ? summaryLine('Thời điểm xuất viện', formatDateTime(inv.dischargedAt)) : ''}
           </dl>
         </section>
+
+        ${
+          unpaidOrders.length > 0 && examId
+            ? `<div class="alert alert-warning" style="justify-content:space-between;align-items:center;flex-wrap:wrap;">
+                <div class="row">
+                  ${icon('flask-conical')}
+                  <span>Có <strong>${unpaidOrders.length}</strong> chỉ định CLS chờ thu trước (${escapeHtml(money(unpaidClsSum))}) để KTV thực hiện.</span>
+                </div>
+                ${actionButton(`Thu trước CLS (${money(unpaidClsSum)})`, 'cashier-pay-cls', {
+                  iconName: 'credit-card',
+                  variant: 'primary small',
+                  data: { examId, invoiceId: inv.id },
+                })}
+              </div>`
+            : ''
+        }
+
         <section class="surface">
           <div class="section-heading">
-            <h2>Bảng kê chi phí</h2>
-            ${iconButton('In bảng kê chi phí', 'window.print()', 'printer')}
+            <h2>Bảng kê chi phí chi tiết</h2>
           </div>
-          ${table(['Khoản mục', 'Số lượng', 'Đơn giá', 'Thành tiền'], rows.map(row => `<tr><td><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.detail)}</small></td><td>${row.qty}</td><td class="numeric">${money(row.unitPrice)}</td><td class="numeric"><strong>${money(row.price)}</strong></td></tr>`).join(''))}
+          ${table(
+            ['Khoản mục', 'SL', 'Đơn giá', 'Thành tiền'],
+            rows
+              .map(
+                r => `<tr>
+                  <td><strong>${escapeHtml(r.name)}</strong><small>${escapeHtml(r.detail)}</small></td>
+                  <td>${escapeHtml(r.qty)}</td>
+                  <td class="numeric">${escapeHtml(money(r.unitPrice))}</td>
+                  <td class="numeric"><strong>${escapeHtml(money(r.total))}</strong></td>
+                </tr>`,
+              )
+              .join(''),
+          )}
           <dl class="summary-list billing-totals">
-            ${summaryLine('Tiền khám', money(200000))}${summaryLine('Cận lâm sàng', money(clsTotal))}${summaryLine('Thuốc theo đơn', money(medTotal))}${summaryLine('BHYT / Giảm trừ', money(0))}
+            ${summaryLine('Tiền khám chuyên khoa', money(summary.consultationFee ?? inv.consultationFee ?? 0))}
+            ${summaryLine('Cận lâm sàng', money(summary.serviceFee ?? inv.serviceFee ?? 0))}
+            ${summaryLine('Thuốc theo đơn', money(summary.medicineFee ?? inv.medicineFee ?? 0))}
+            ${summaryLine('BHYT chi trả', `-${money(summary.insuranceCovered ?? inv.insuranceCovered ?? 0)}`)}
+            ${summaryLine('Giảm trừ / Ưu đãi', `-${money(summary.discountAmount ?? inv.discountAmount ?? 0)}`)}
+            ${summaryLine('Đã thu trước CLS (Prepaid)', `-${money(prepaidAmount)}`)}
             <div class="summary-line total">
-              <dt>Tổng thanh toán</dt>
-              <dd>${money(200000 + clsTotal + medTotal)}</dd>
+              <dt>${isPaid ? 'Tổng hóa đơn đã quyết toán' : 'Còn phải thu'}</dt>
+              <dd>${escapeHtml(money(isPaid ? totalAmount : remainingAmount))}</dd>
             </div>
           </dl>
         </section>
       </div>
+
       <aside class="payment-panel no-print">
-        <h2>Phương thức thanh toán</h2>
-        <div class="payment-methods" role="group" aria-label="Phương thức thanh toán">
-          ${[
-            ['cash', 'Tiền mặt', 'banknote'],
-            ['vietqr', 'Chuyển khoản', 'qr-code'],
-            ['card', 'Thẻ POS', 'credit-card'],
-          ]
-            .map(
-              ([key, label, i]) =>
-                `<button class="payment-method ${method === key ? 'selected' : ''}" aria-pressed="${method === key}" data-focus-key="payment-${key}" onclick="selectBillingMethod('${key}')">${icon(i)}<span>${label}</span></button>`,
-            )
-            .join('')}
-        </div>
-        ${renderPaymentDetails(method, patient.code)}${button('Xác nhận thu tiền', 'confirmBillingPayment()', 'check', 'primary full-width large')}
+        ${
+          !isPaid && examId
+            ? `<form class="stack" style="margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--line);" data-submit-action="cashier-apply-discount" data-exam-id="${escapeHtml(examId)}" data-invoice-id="${escapeHtml(inv.id)}">
+                <h3>Áp BHYT / Giảm giá</h3>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="invInsuranceCovered">BHYT chi trả (VNĐ)</label>
+                  <input id="invInsuranceCovered" name="insuranceCovered" type="number" min="0" step="1000" class="form-input" value="${Number(inv.insuranceCovered || 0)}" />
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="invDiscountAmount">Giảm giá khác (VNĐ)</label>
+                  <input id="invDiscountAmount" name="discountAmount" type="number" min="0" step="1000" class="form-input" value="${Number(inv.discountAmount || 0)}" />
+                </div>
+                <button type="submit" class="btn btn-secondary full-width">${icon('calculator')}<span>Cập nhật khấu trừ</span></button>
+              </form>`
+            : ''
+        }
+
+        <h2>${isPaid ? 'Đã quyết toán' : 'Quyết toán hóa đơn'}</h2>
+        ${
+          isPaid
+            ? `<div class="alert alert-success" style="margin-top:14px;">
+                ${icon('circle-check')}
+                <div>
+                  <strong>Thanh toán thành công</strong>
+                  <p class="small">Phương thức: ${escapeHtml(paymentMethodLabel(inv.paymentMethod))}</p>
+                  <p class="small">Mã GD: ${escapeHtml(inv.transactionCode || '')}</p>
+                </div>
+              </div>
+              <div class="stack">
+                ${actionButton('Tải hóa đơn PDF', 'download-invoice-pdf', {
+                  iconName: 'file-down',
+                  variant: 'primary full-width',
+                  data: { id: inv.id, code: inv.invoiceNumber },
+                })}
+                ${actionButton('Xem & In nhiệt 42 cột', 'open-thermal-preview', {
+                  iconName: 'printer',
+                  variant: 'secondary full-width',
+                  data: { id: inv.id, code: inv.invoiceNumber },
+                })}
+              </div>`
+            : `<div class="payment-methods" role="group" aria-label="Phương thức thanh toán">
+                ${[
+                  ['CASH', 'Tiền mặt', 'banknote'],
+                  ['VIET_QR', 'VietQR', 'qr-code'],
+                  ['POS_CARD', 'Thẻ POS', 'credit-card'],
+                ]
+                  .map(
+                    ([key, label, i]) => `<button
+                      type="button"
+                      class="payment-method ${method === key ? 'selected' : ''}"
+                      aria-pressed="${method === key}"
+                      data-action="select-cashier-method"
+                      data-method="${key}"
+                    >
+                      ${icon(i)}<span>${label}</span>
+                    </button>`,
+                  )
+                  .join('')}
+              </div>
+
+              ${
+                method === 'CASH'
+                  ? `<div class="payment-details">
+                      <div class="field">
+                        <label for="cashReceived">Tiền khách đưa (VNĐ)</label>
+                        <input
+                          id="cashReceived"
+                          type="number"
+                          min="0"
+                          step="1000"
+                          class="form-input"
+                          value="${escapeHtml(cashReceived)}"
+                          data-input-action="cashier-cash-input"
+                          data-due="${remainingAmount}"
+                        />
+                      </div>
+                      <p class="muted small">Tiền trả lại</p>
+                      <strong class="change-amount" id="changeAmount" style="color:${changeAmount >= 0 ? 'var(--success)' : 'var(--danger)'};">
+                        ${changeAmount >= 0 ? `${changeAmount.toLocaleString('vi-VN')} VNĐ` : `Còn thiếu: ${Math.abs(changeAmount).toLocaleString('vi-VN')} VNĐ`}
+                      </strong>
+                    </div>`
+                  : method === 'VIET_QR'
+                    ? `<div class="payment-details qr-payment">
+                        <div
+                          class="qr-box"
+                          data-qr-code="${escapeHtml(qrContent)}"
+                          role="img"
+                          aria-label="Mã QR thanh toán ${escapeHtml(inv.invoiceNumber)}"
+                        ></div>
+                        <strong>${escapeHtml(money(remainingAmount))}</strong>
+                        <p class="small muted">Nội dung: TT ${escapeHtml(inv.invoiceNumber)} · AnTâm Clinic</p>
+                      </div>`
+                    : `<div class="payment-details pos-payment">
+                        ${icon('credit-card')}
+                        <h3>Thanh toán qua máy POS</h3>
+                        <p class="muted small">Visa, Mastercard, JCB, Napas</p>
+                        <div class="field full-width" style="text-align:left;margin-bottom:0;">
+                          <label for="posReferenceInput">Mã tham chiếu giao dịch POS</label>
+                          <input
+                            id="posReferenceInput"
+                            class="form-input"
+                            placeholder="VD: POS-984321"
+                            value="${escapeHtml(state.cashier.paymentReference || '')}"
+                            data-input-action="cashier-pos-ref"
+                          />
+                        </div>
+                      </div>`
+              }
+
+              ${actionButton('Xác nhận thu tiền', 'cashier-confirm-pay', {
+                iconName: 'check',
+                variant: 'primary full-width large',
+                disabled: !inv.examination?.isLocked && Boolean(inv.examination),
+                data: { id: inv.id },
+              })}
+              ${
+                inv.examination && !inv.examination.isLocked
+                  ? `<p class="small muted" style="margin-top:10px;">Lưu ý: Bác sĩ cần hoàn tất &amp; khóa bệnh án trước khi quyết toán hóa đơn tổng.</p>`
+                  : ''
+              }`
+        }
       </aside>
     </div>`;
 }
-function renderPaymentDetails(method, code) {
-  if (method === 'cash')
-    return /* HTML */ `<div class="payment-details">
+
+/* ============================================================
+   3. PHARMACIST WORKSPACE (SSE REALTIME)
+   ============================================================ */
+
+export function renderPharmacistDashboard(state) {
+  const ph = state.pharmacist;
+  const items = ph.items || [];
+  const pagination = ph.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 };
+  const filters = ph.filters;
+  const sseStatus = ph.sseStatus || 'connecting';
+
+  const sseLabel =
+    sseStatus === 'connected'
+      ? 'SSE Realtime: Đang kết nối trực tuyến'
+      : sseStatus === 'reconnecting'
+        ? 'SSE Realtime: Đang tự kết nối lại...'
+        : sseStatus === 'error'
+          ? 'SSE Realtime: Ngắt kết nối'
+          : 'SSE Realtime: Đang khởi tạo...';
+
+  return /* HTML */ `${pageHeader(
+    'NHÀ THUỐC ANTÂM CLINIC',
+    'Hàng đợi phát thuốc',
+    'Danh sách đơn thuốc đã thanh toán cập nhật tự động realtime qua SSE.',
+    `<span class="live-indicator ${escapeHtml(sseStatus)}" role="status">
+      <span class="live-dot"></span><span>${escapeHtml(sseLabel)}</span>
+    </span>
+    ${actionButton('Làm mới', 'refresh-pharmacy-queue', {
+      iconName: 'refresh-cw',
+      variant: 'secondary',
+    })}`,
+  )}
+    <div class="stats-grid">
+      ${stat('Tổng đơn đang hiển thị', String(pagination.total || items.length), 'pill')}
+      ${stat('Chờ soạn thuốc', String(items.filter(i => i.dispensingStatus === 'READY_TO_PREPARE').length), 'package', 'amber')}
+      ${stat('Đang chuẩn bị / Chờ phát', String(items.filter(i => ['PREPARING', 'READY_TO_DISPENSE'].includes(i.dispensingStatus)).length), 'clock-3', 'blue')}
+      ${stat('Đã phát thuốc', String(items.filter(i => i.dispensingStatus === 'DISPENSED').length), 'check-circle-2', 'green')}
+    </div>
+
+    <div class="filter-bar">
       <div class="field">
-        <label for="cashReceived">Tiền khách đưa (VNĐ)</label
-        ><input
-          id="cashReceived"
+        <label for="pharmKeyword">Tìm kiếm (Mã BN / SĐT / Tên BN / Mã đơn)</label>
+        <input
+          id="pharmKeyword"
           class="form-input"
-          inputmode="numeric"
-          value="800,000"
-          oninput="calcChange()"
+          placeholder="Nhập tên BN, mã BN, SĐT..."
+          value="${escapeHtml(filters.keyword)}"
+          data-change-action="pharmacy-filter-change"
+          data-filter="keyword"
         />
       </div>
-      <p class="muted small">Tiền trả lại</p>
-      <strong class="change-amount" id="changeAmount">81,700 VNĐ</strong>
-    </div>`;
-  if (method === 'vietqr')
-    return /* HTML */ `<div class="payment-details qr-payment">
-      <img
-        src="https://api.vietqr.io/image/970422-0912345678-compact2.jpg?amount=718300&amp;addInfo=${encodeURIComponent(`TT VIEN PHI ${code}`)}&amp;accountName=PHONG%20KHAM%20MEDICARE"
-        alt="Mã chuyển khoản VietQR mẫu"
-        width="220"
-        height="260"
-        onerror="this.hidden=true; this.nextElementSibling.hidden=false"
-      />
-      <p class="alert alert-warning" hidden>
-        Không tải được mã QR. Vui lòng kiểm tra kết nối mạng.
-      </p>
-      <strong>718.300 đ</strong>
-      <p class="small muted">TT VIEN PHI ${escapeHtml(code)}</p>
-    </div>`;
-  return /* HTML */ `<div class="payment-details pos-payment">
-    ${icon('credit-card')}
-    <h3>Thanh toán qua máy POS</h3>
-    <p class="muted small">Visa, Mastercard, JCB, Napas</p>
-  </div>`;
-}
-
-function renderAdminDashboard() {
-  const tab = AppState.adminTab || 'overview';
-  const tabs = [
-    ['overview', 'Tổng quan', 'chart-no-axes-combined'],
-    ['doctors', 'Bác sĩ', 'stethoscope'],
-    ['services', 'Dịch vụ', 'microscope'],
-    ['pharmacy', 'Kho thuốc', 'pill'],
-  ];
-  return /* HTML */ `${pageHeader('QUẢN LÝ PHÒNG KHÁM', 'Tổng quan vận hành', 'Tháng 09 / 2026')}
-    <nav class="admin-tabs" aria-label="Danh mục quản trị">
-      ${tabs.map(([key, label, i]) => `<button class="${tab === key ? 'active' : ''}" ${tab === key ? 'aria-current="page"' : ''} data-focus-key="admin-${key}" onclick="switchAdminTab('${key}')">${icon(i)}${label}</button>`).join('')}
-    </nav>
-    ${{ overview: renderAdminOverviewTab, doctors: renderAdminDoctorsTab, services: renderAdminServicesTab, pharmacy: renderAdminPharmacyTab }[tab]()}`;
-}
-function renderAdminOverviewTab() {
-  const specialties = [
-    ['Nội khoa', 380, 100],
-    ['Nhi khoa', 245, 64],
-    ['Cơ xương khớp', 198, 52],
-    ['Tai Mũi Họng', 165, 43],
-    ['Thần kinh', 132, 35],
-    ['Da liễu', 125, 33],
-  ];
-  return /* HTML */ `<div class="stats-grid">
-      ${stat('Lượt khám tháng này', MOCK_DATA.appointments.length * 18, 'users-round')}${stat('Doanh thu tháng', '254,8 triệu', 'wallet', 'green')}${stat('Bác sĩ hoạt động', MOCK_DATA.doctors.length, 'stethoscope', 'rose')}${stat('Đặt lịch trực tuyến', '91,5%', 'calendar-check', 'amber')}
-    </div>
-    <div class="report-grid">
-      <section class="surface">
-        <div class="section-heading">
-          <h2>Doanh thu theo ngày</h2>
-          <span class="small muted">Triệu VNĐ · 09/2026</span>
-        </div>
-        <div class="chart-scroll">
-          <div
-            class="revenue-chart"
-            id="revenueChart"
-            role="img"
-            aria-label="Doanh thu từ ngày 1 đến ngày 12 tháng 9, đơn vị triệu đồng"
-          >
-            ${[65, 80, 55, 90, 72, 85, 95, 60, 78, 88, 70, 92].map((value, index) => `<div class="chart-column"><span class="chart-value">${Math.round(value * 2.5)}</span><div class="chart-track"><div class="chart-bar" style="height:${value}%" title="${index + 1}/9: ${Math.round(value * 2.5)} triệu đồng"></div></div><span class="chart-label">${index + 1}/9</span></div>`).join('')}
-          </div>
-        </div>
-      </section>
-      <section class="surface">
-        <div class="section-heading"><h2>Lượt khám theo chuyên khoa</h2></div>
-        <div class="specialty-breakdown">
-          ${specialties.map(([name, count, percent], index) => `<div><div class="summary-line"><span>${name}</span><strong>${count} lượt</strong></div><div class="progress-track"><div class="progress-fill tone-${index % 2 ? 'green' : 'blue'}" style="width:${percent}%"></div></div></div>`).join('')}
-        </div>
-      </section>
-    </div>
-    <section class="surface">
-      <div class="section-heading">
-        <h2>Các lượt khám gần đây</h2>
-        ${badge(`${MOCK_DATA.appointments.length} ca`, 'neutral')}
+      <div class="field">
+        <label for="pharmStatus">Trạng thái cấp phát</label>
+        <select
+          id="pharmStatus"
+          class="form-input"
+          data-change-action="pharmacy-filter-change"
+          data-filter="status"
+        >
+          <option value="">Đang xử lý (Chờ soạn / Đang soạn / Chờ phát)</option>
+          <option value="READY_TO_PREPARE" ${filters.status === 'READY_TO_PREPARE' ? 'selected' : ''}>Chờ soạn thuốc</option>
+          <option value="PREPARING" ${filters.status === 'PREPARING' ? 'selected' : ''}>Đang chuẩn bị</option>
+          <option value="READY_TO_DISPENSE" ${filters.status === 'READY_TO_DISPENSE' ? 'selected' : ''}>Sẵn sàng phát</option>
+          <option value="DISPENSED" ${filters.status === 'DISPENSED' ? 'selected' : ''}>Đã phát thuốc</option>
+        </select>
       </div>
-      ${table(['Mã lịch hẹn', 'Bệnh nhân', 'Bác sĩ / Chuyên khoa', 'Ngày & giờ', 'Trạng thái'], MOCK_DATA.appointments.map(a => `<tr><td>${escapeHtml(a.code)}</td><td><strong>${escapeHtml(a.patient)}</strong></td><td>${escapeHtml(a.doctor)}<small>${escapeHtml(a.specialty)}</small></td><td>${formatDate(a.date)}<small>${escapeHtml(a.time)}</small></td><td>${statusBadge(a.status)}</td></tr>`).join(''))}
+    </div>
+
+    <section class="surface">
+      ${
+        state.loading.pharmacyQueue && items.length === 0
+          ? `<p class="muted">Đang tải hàng đợi nhà thuốc...</p>`
+          : items.length
+            ? `<div class="stack">
+                ${items
+                  .map(item => {
+                    const nextStepMap = {
+                      READY_TO_PREPARE: ['PREPARING', 'Bắt đầu chuẩn bị', 'package'],
+                      PREPARING: ['READY_TO_DISPENSE', 'Hoàn tất soạn thuốc', 'check'],
+                      READY_TO_DISPENSE: ['DISPENSED', 'Xác nhận đã phát thuốc', 'pill'],
+                    };
+                    const nextStep = nextStepMap[item.dispensingStatus];
+                    return `<article class="card-surface" style="margin-bottom:0;">
+                      <div class="section-heading wrap" style="margin-bottom:14px;">
+                        <div>
+                          <h3>${escapeHtml(item.prescriptionCode)} · ${escapeHtml(item.patient?.fullName || 'Bệnh nhân')}</h3>
+                          <p class="muted small">
+                            Mã BN: ${escapeHtml(item.patient?.patientCode || '')} · SĐT: ${escapeHtml(item.patient?.phone || '')}
+                            ${item.invoice?.invoiceNumber ? ` · HĐ ${escapeHtml(item.invoice.invoiceNumber)}` : ''}
+                            ${item.paymentConfirmedAt ? ` · Thanh toán lúc ${escapeHtml(formatDateTime(item.paymentConfirmedAt))}` : ''}
+                          </p>
+                        </div>
+                        <div class="row wrap">
+                          ${statusBadge(item.dispensingStatus)}
+                          ${
+                            nextStep
+                              ? actionButton(nextStep[1], 'pharmacy-advance-status', {
+                                  iconName: nextStep[2],
+                                  variant: 'primary small',
+                                  data: { id: item.prescriptionId, status: nextStep[0] },
+                                })
+                              : ''
+                          }
+                          ${
+                            item.dispensingStatus === 'DISPENSED' && item.invoice?.id
+                              ? actionButton('Xác nhận xuất viện', 'discharge-invoice', {
+                                  iconName: 'door-open',
+                                  variant: 'success small',
+                                  data: { id: item.invoice.id },
+                                })
+                              : ''
+                          }
+                        </div>
+                      </div>
+                      ${table(
+                        ['Mã thuốc', 'Tên thuốc / Hàm lượng', 'Số lượng', 'Cách dùng'],
+                        (item.medicines || [])
+                          .map(
+                            m => `<tr>
+                              <td>${escapeHtml(m.medicineCode || '')}</td>
+                              <td><strong>${escapeHtml(m.medicineName)}</strong>${m.dosage ? `<small>${escapeHtml(m.dosage)}</small>` : ''}</td>
+                              <td><strong>${escapeHtml(m.quantity)} ${escapeHtml(m.unit || '')}</strong></td>
+                              <td>${escapeHtml(m.usageInstructions || '')}</td>
+                            </tr>`,
+                          )
+                          .join(''),
+                      )}
+                    </article>`;
+                  })
+                  .join('')}
+              </div>`
+            : emptyState('pill', 'Hàng đợi nhà thuốc đang trống', 'Đơn thuốc đã thanh toán sẽ tự động xuất hiện ngay khi Thu ngân quyết toán.')
+      }
+      ${paginationBar(pagination, 'page-pharmacy-queue')}
     </section>`;
 }
-function renderAdminDoctorsTab() {
-  return /* HTML */ `<section class="surface">
-    <div class="section-heading">
-      <h2>Bác sĩ & ca trực</h2>
-      ${button('Thêm bác sĩ', "showToast('Thêm bác sĩ mới vào danh mục', 'info')", 'plus')}
+
+/* ============================================================
+   4. ADMIN / MANAGER WORKSPACE
+   ============================================================ */
+
+export function syncRevenueChartScroll() {
+  document.querySelectorAll('.chart-scroll').forEach(chartScroll => {
+    if (chartScroll.scrollWidth > chartScroll.clientWidth) {
+      chartScroll.scrollLeft = chartScroll.scrollWidth;
+    }
+  });
+}
+
+export function renderAdminDashboard(state) {
+  const isAdmin = state.currentUser?.role === 'ADMIN';
+  const requestedTab = state.admin.tab || 'overview';
+  const tab = isAdmin ? requestedTab : 'overview';
+
+  const tabs = isAdmin
+    ? [
+        ['overview', 'Tổng quan', 'chart-no-axes-combined'],
+        ['doctors', 'Bác sĩ', 'stethoscope'],
+        ['schedules', 'Lịch trực', 'calendar-clock'],
+        ['services', 'Dịch vụ CLS', 'microscope'],
+        ['medicines', 'Kho thuốc', 'pill'],
+      ]
+    : [['overview', 'Tổng quan thống kê', 'chart-no-axes-combined']];
+
+  return /* HTML */ `${pageHeader(
+    isAdmin ? 'QUẢN TRỊ HỆ THỐNG' : 'BÁO CÁO QUẢN LÝ',
+    isAdmin ? 'Quản lý phòng khám AnTâm Clinic' : 'Thống kê vận hành phòng khám',
+    isAdmin
+      ? 'Dữ liệu thống kê thực tế, danh mục bác sĩ, ca trực, dịch vụ CLS và kho thuốc.'
+      : 'Bảng điều khiển số liệu tổng quan theo thời gian thực (Vai trò Quản lý).',
+  )}
+    <nav class="admin-tabs" aria-label="Danh mục quản trị">
+      ${tabs
+        .map(
+          ([key, label, i]) => `<button
+            type="button"
+            class="${tab === key ? 'active' : ''}"
+            ${tab === key ? 'aria-current="page"' : ''}
+            data-focus-key="admin-${key}"
+            data-action="switch-admin-tab"
+            data-tab="${key}"
+          >
+            ${icon(i)}<span>${escapeHtml(label)}</span>
+          </button>`,
+        )
+        .join('')}
+    </nav>
+    ${
+      tab === 'overview'
+        ? renderAdminOverviewTab(state)
+        : tab === 'doctors'
+          ? renderAdminDoctorsTab(state)
+          : tab === 'schedules'
+            ? renderAdminSchedulesTab(state)
+            : tab === 'services'
+              ? renderAdminServicesTab(state)
+              : renderAdminMedicinesTab(state)
+    }`;
+}
+
+function renderAdminOverviewTab(state) {
+  const filters = state.admin.overviewFilters;
+  const ov = state.admin.overview;
+  const revTotals = ov?.revenue?.totals || {};
+  const visTotals = ov?.visits?.totals || {};
+
+  const labels = ov?.revenue?.labels || [];
+  const netSeries = ov?.revenue?.series?.find(s => s.key === 'net')?.data || [];
+  const maxRev = Math.max(1, ...netSeries);
+
+  const doctorItems = ov?.doctors?.items || [];
+  const diagItems = ov?.diagnoses?.items || [];
+  const medItems = ov?.medicines?.items || [];
+
+  return /* HTML */ `<div class="filter-bar">
+      <div class="field">
+        <label for="ovPeriod">Chu kỳ tổng hợp</label>
+        <select
+          id="ovPeriod"
+          class="form-input"
+          data-change-action="admin-overview-filter"
+          data-filter="period"
+        >
+          <option value="day" ${filters.period === 'day' ? 'selected' : ''}>Theo ngày</option>
+          <option value="week" ${filters.period === 'week' ? 'selected' : ''}>Theo tuần</option>
+          <option value="month" ${filters.period === 'month' ? 'selected' : ''}>Theo tháng</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="ovFrom">Từ ngày</label>
+        <input
+          id="ovFrom"
+          type="date"
+          class="form-input"
+          value="${escapeHtml(filters.from)}"
+          data-change-action="admin-overview-filter"
+          data-filter="from"
+        />
+      </div>
+      <div class="field">
+        <label for="ovTo">Đến ngày</label>
+        <input
+          id="ovTo"
+          type="date"
+          class="form-input"
+          value="${escapeHtml(filters.to)}"
+          data-change-action="admin-overview-filter"
+          data-filter="to"
+        />
+      </div>
+      <div class="filter-actions">
+        ${actionButton('Làm mới', 'refresh-admin-overview', {
+          iconName: 'refresh-cw',
+          variant: 'secondary',
+        })}
+      </div>
     </div>
-    ${table(['Bác sĩ', 'Chuyên khoa', 'Kinh nghiệm', 'Phòng khám', 'Ca trực', 'Giá khám'], MOCK_DATA.doctors.map(d => `<tr><td><div class="row">${doctorAvatar(d)}<div><strong>${escapeHtml(d.name)}</strong><small>${escapeHtml(d.title)}</small></div></div></td><td>${escapeHtml(MOCK_DATA.specialties.find(s => s.id === d.specialty)?.name)}</td><td>${d.exp} năm</td><td>Phòng ${200 + d.id}</td><td>07:30 - 11:30<small>13:30 - 17:00</small></td><td class="numeric">${money(250000)}</td></tr>`).join(''))}
+
+    ${
+      state.loading.adminOverview && !ov
+        ? `<p class="muted">Đang tổng hợp số liệu từ Supabase...</p>`
+        : `<div class="stats-grid">
+            ${stat('Doanh thu thực thu', money(revTotals.net || 0), 'wallet', 'green')}
+            ${stat('Tổng lượt lịch hẹn', String(visTotals.total || 0), 'users-round', 'blue')}
+            ${stat('Ca đã hoàn tất', String(visTotals.completed || 0), 'clipboard-check', 'amber')}
+            ${stat('Hóa đơn đã thanh toán', String(revTotals.invoices || 0), 'receipt-text', 'rose')}
+          </div>
+
+          <div class="report-grid">
+            <section class="surface">
+              <div class="section-heading wrap">
+                <h2>Biểu đồ doanh thu thực thu</h2>
+                <span class="small muted">${escapeHtml(formatDate(ov?.meta?.from || filters.from))} – ${escapeHtml(formatDate(ov?.meta?.to || filters.to))}</span>
+              </div>
+              ${
+                labels.length
+                  ? `<div class="chart-scroll">
+                      <div class="revenue-chart" id="revenueChart" role="img" aria-label="Biểu đồ doanh thu theo chu kỳ đã chọn">
+                        ${labels
+                          .map((lbl, idx) => {
+                            const val = Number(netSeries[idx] || 0);
+                            const pct = val > 0 ? Math.max(8, Math.round((val / maxRev) * 100)) : 4;
+                            const shortVal =
+                              val >= 1_000_000
+                                ? `${(val / 1_000_000).toFixed(1)}tr`
+                                : val >= 1000
+                                  ? `${Math.round(val / 1000)}k`
+                                  : String(val);
+                            return `<div class="chart-column">
+                              <span class="chart-value">${escapeHtml(shortVal)}</span>
+                              <div class="chart-track">
+                                <div class="chart-bar" style="height:${pct}%" title="${escapeHtml(lbl)}: ${escapeHtml(money(val))}"></div>
+                              </div>
+                              <span class="chart-label">${escapeHtml(String(lbl).slice(5))}</span>
+                            </div>`;
+                          })
+                          .join('')}
+                      </div>
+                    </div>`
+                  : emptyState('bar-chart-3', 'Chưa có phát sinh doanh thu trong khoảng ngày này', 'Dữ liệu doanh thu sẽ hiển thị khi có hóa đơn đã thanh toán.')
+              }
+            </section>
+
+            <section class="surface">
+              <div class="section-heading"><h2>Top chẩn đoán ICD-10 &amp; cơ cấu doanh thu</h2></div>
+              <dl class="summary-list" style="margin-bottom:16px;">
+                ${summaryLine('Khám chuyên khoa', money(revTotals.consultation || 0))}
+                ${summaryLine('Cận lâm sàng', money(revTotals.services || 0))}
+                ${summaryLine('Thuốc theo đơn', money(revTotals.medicine || 0))}
+                ${summaryLine('BHYT & Giảm trừ', money(Number(revTotals.insurance || 0) + Number(revTotals.discount || 0)))}
+              </dl>
+              ${
+                diagItems.length
+                  ? `<div class="specialty-breakdown">
+                      ${diagItems
+                        .map((d, i) => {
+                          const totalD = Number(ov?.diagnoses?.totalDiagnosed || d.count || 1);
+                          const pct = Math.min(100, Math.round((Number(d.count || 0) / totalD) * 100));
+                          return `<div>
+                            <div class="summary-line">
+                              <span>${escapeHtml(d.code ? `${d.code} · ` : '')}${escapeHtml(d.label)}</span>
+                              <strong>${escapeHtml(d.count)} ca</strong>
+                            </div>
+                            <div class="progress-track">
+                              <div class="progress-fill ${i % 2 ? 'tone-green' : ''}" style="width:${pct}%"></div>
+                            </div>
+                          </div>`;
+                        })
+                        .join('')}
+                    </div>`
+                  : `<p class="muted small">Chưa có ca chẩn đoán hoàn tất trong kỳ.</p>`
+              }
+            </section>
+          </div>
+
+          <section class="surface">
+            <div class="section-heading"><h2>Hiệu suất bác sĩ</h2></div>
+            ${
+              doctorItems.length
+                ? table(
+                    ['Bác sĩ', 'Chuyên khoa', 'Ca hoàn tất', 'Bệnh nhân', 'Hóa đơn PAID', 'Doanh thu thực'],
+                    doctorItems
+                      .map(
+                        d => `<tr>
+                          <td><strong>${escapeHtml(d.fullName)}</strong></td>
+                          <td>${escapeHtml(d.specialty)}</td>
+                          <td>${escapeHtml(d.completedVisits)}</td>
+                          <td>${escapeHtml(d.uniquePatients)}</td>
+                          <td>${escapeHtml(d.paidInvoices)}</td>
+                          <td class="numeric"><strong>${escapeHtml(money(d.netRevenue))}</strong></td>
+                        </tr>`,
+                      )
+                      .join(''),
+                  )
+                : emptyState('stethoscope', 'Chưa có dữ liệu bác sĩ', 'Dữ liệu hiệu suất bác sĩ sẽ xuất hiện khi có ca khám.')
+            }
+          </section>
+
+          <section class="surface">
+            <div class="section-heading"><h2>Top thuốc xuất kho</h2></div>
+            ${
+              medItems.length
+                ? table(
+                    ['Mã thuốc', 'Tên thuốc', 'Số lượng xuất', 'Số đơn', 'Doanh thu thuốc'],
+                    medItems
+                      .map(
+                        m => `<tr>
+                          <td>${escapeHtml(m.code || 'N/A')}</td>
+                          <td><strong>${escapeHtml(m.label)}</strong></td>
+                          <td>${escapeHtml(m.quantity)} ${escapeHtml(m.unit || '')}</td>
+                          <td>${escapeHtml(m.prescriptions)}</td>
+                          <td class="numeric"><strong>${escapeHtml(money(m.grossAmount))}</strong></td>
+                        </tr>`,
+                      )
+                      .join(''),
+                  )
+                : `<p class="muted small">Chưa có đơn thuốc đã phát trong kỳ.</p>`
+            }
+          </section>`
+    }`;
+}
+
+function renderAdminDoctorsTab(state) {
+  const docs = state.admin.doctors || [];
+  const pagination = state.admin.doctorsPagination || { page: 1, limit: 20, total: 0, totalPages: 1 };
+
+  return /* HTML */ `<section class="surface">
+    <div class="section-heading wrap">
+      <div>
+        <h2>Danh mục Bác sĩ</h2>
+        <p class="muted small">Quản lý tài khoản bác sĩ, chuyên khoa, phòng khám và phí khám.</p>
+      </div>
+      <div class="actions">
+        ${actionButton('Làm mới', 'refresh-admin-doctors', { iconName: 'refresh-cw', variant: 'secondary' })}
+        ${actionButton('Thêm bác sĩ', 'open-add-doctor-modal', { iconName: 'plus' })}
+      </div>
+    </div>
+    ${
+      state.loading.adminDoctors && docs.length === 0
+        ? `<p class="muted">Đang tải danh sách bác sĩ...</p>`
+        : docs.length
+          ? table(
+              ['Bác sĩ', 'Chuyên khoa', 'Kinh nghiệm', 'Phòng khám', 'Giá khám', 'Trạng thái', 'Thao tác'],
+              docs
+                .map(
+                  d => `<tr>
+                    <td>
+                      <div class="row">
+                        ${doctorAvatar(d)}
+                        <div>
+                          <strong>${escapeHtml(d.fullName || d.user?.fullName || 'Bác sĩ')}</strong>
+                          <small>${escapeHtml(d.qualification || '')}${d.user?.email ? ` · ${escapeHtml(d.user.email)}` : ''}</small>
+                        </div>
+                      </div>
+                    </td>
+                    <td>${escapeHtml(d.specialty)}</td>
+                    <td>${Number(d.experienceYears || 0)} năm</td>
+                    <td>${escapeHtml(d.roomNumber || 'Chưa phân phòng')}</td>
+                    <td class="numeric"><strong>${escapeHtml(money(d.consultationFee || 0))}</strong></td>
+                    <td>${badge(d.isAvailable !== false ? 'Đang hoạt động' : 'Tạm ngưng', d.isAvailable !== false ? 'success' : 'neutral')}</td>
+                    <td>
+                      ${actionButton('Sửa', 'open-edit-doctor-modal', {
+                        iconName: 'pencil',
+                        variant: 'secondary small',
+                        data: { id: d.id },
+                      })}
+                    </td>
+                  </tr>`,
+                )
+                .join(''),
+            )
+          : emptyState('stethoscope', 'Chưa có bác sĩ nào', 'Bấm Thêm bác sĩ để tạo mới.')
+    }
+    ${paginationBar(pagination, 'page-admin-doctors')}
   </section>`;
 }
-function renderAdminServicesTab() {
+
+function renderAdminSchedulesTab(state) {
+  const doctors = state.admin.allDoctors || state.admin.doctors || [];
+  const selectedDoctorId = state.admin.scheduleDoctorId || doctors[0]?.id || '';
+  const filterDate = state.admin.scheduleDate || getClinicToday();
+  const schedules = state.admin.schedules || [];
+  const filtered = filterDate
+    ? schedules.filter(s => String(s.workDate).slice(0, 10) === filterDate)
+    : schedules;
+  const selectedDoc = doctors.find(d => d.id === selectedDoctorId);
+
+  return /* HTML */ `<section class="card-surface">
+      <div class="section-heading wrap">
+        <div>
+          <h2>Mở ca trực &amp; chia slot cho bác sĩ</h2>
+          <p class="muted small">Chọn bác sĩ và khung giờ ca làm việc để tạo các slot khám.</p>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <div class="field">
+          <label for="adminSchedDoctor">Bác sĩ</label>
+          <select id="adminSchedDoctor" class="form-input" data-change-action="admin-sched-doctor">
+            ${doctors
+              .map(
+                d =>
+                  `<option value="${escapeHtml(d.id)}" ${d.id === selectedDoctorId ? 'selected' : ''}>${escapeHtml(d.fullName || d.user?.fullName || '')} (${escapeHtml(d.specialty || '')})</option>`,
+              )
+              .join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label for="adminSchedFilterDate">Ngày trực</label>
+          <input
+            id="adminSchedFilterDate"
+            type="date"
+            class="form-input"
+            value="${escapeHtml(filterDate)}"
+            data-change-action="admin-sched-date"
+          />
+        </div>
+        <div class="filter-actions">
+          ${actionButton('Tải lịch', 'refresh-admin-schedules', { iconName: 'refresh-cw', variant: 'secondary' })}
+        </div>
+      </div>
+
+      ${
+        selectedDoctorId
+          ? `<form class="stack" data-submit-action="admin-bulk-schedule" data-doctor-id="${escapeHtml(selectedDoctorId)}">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="admWorkDate">Ngày làm việc</label>
+                  <input id="admWorkDate" name="workDate" type="date" class="form-input" min="${getClinicToday()}" value="${escapeHtml(filterDate)}" required />
+                </div>
+                <div class="field">
+                  <label for="admRoom">Phòng khám</label>
+                  <input id="admRoom" name="roomNumber" class="form-input" value="${escapeHtml(selectedDoc?.roomNumber || 'Phòng 201')}" />
+                </div>
+                <div class="field">
+                  <label for="admStart">Bắt đầu ca</label>
+                  <input id="admStart" name="shiftStartTime" type="time" class="form-input" value="07:30" required />
+                </div>
+                <div class="field">
+                  <label for="admEnd">Kết thúc ca</label>
+                  <input id="admEnd" name="shiftEndTime" type="time" class="form-input" value="11:30" required />
+                </div>
+                <div class="field">
+                  <label for="admDur">Thời lượng slot (phút)</label>
+                  <select id="admDur" name="slotDurationMinutes" class="form-input">
+                    ${[15, 20, 30, 45, 60]
+                      .map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} phút</option>`)
+                      .join('')}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="admMax">Số BN / slot</label>
+                  <input id="admMax" name="maxPatientsPerSlot" type="number" min="1" max="30" class="form-input" value="3" required />
+                </div>
+              </div>
+              <div class="actions">
+                <button type="submit" class="btn btn-primary">${icon('calendar-plus')}<span>Tạo ca &amp; chia slot</span></button>
+              </div>
+            </form>`
+          : ''
+      }
+    </section>
+
+    <section class="surface">
+      <div class="section-heading"><h2>Slot đã mở ngày ${escapeHtml(formatDate(filterDate))}</h2></div>
+      ${
+        filtered.length
+          ? `<div class="schedule-slot-grid">
+              ${filtered
+                .map(slot => {
+                  const booked = Number(slot.bookedPatients || 0);
+                  const max = Number(slot.maxPatients || 1);
+                  return `<article class="slot-chip">
+                    <div class="slot-chip-header">
+                      <strong>${escapeHtml(formatTime(slot.startTime))} - ${escapeHtml(formatTime(slot.endTime))}</strong>
+                      ${badge(`${booked}/${max}`, booked >= max ? 'warning' : 'success')}
+                    </div>
+                    <p class="muted small">${escapeHtml(slot.roomNumber || 'Phòng khám')}</p>
+                    ${
+                      booked === 0
+                        ? actionButton('Xóa slot', 'admin-delete-schedule', {
+                            iconName: 'trash-2',
+                            variant: 'ghost small',
+                            data: { id: slot.id },
+                          })
+                        : `<span class="small muted">Đã có người đặt</span>`
+                    }
+                  </article>`;
+                })
+                .join('')}
+            </div>`
+          : emptyState('calendar-x', 'Chưa có lịch trực trong ngày này', 'Chọn ngày khác hoặc tạo ca làm việc mới ở trên.')
+      }
+    </section>`;
+}
+
+function renderAdminServicesTab(state) {
+  const items = state.admin.services || [];
+  const pagination = state.admin.servicesPagination || { page: 1, limit: 20, total: 0, totalPages: 1 };
+
   return /* HTML */ `<section class="surface">
-    <div class="section-heading">
-      <h2>Dịch vụ & bảng giá</h2>
-      ${button('Thêm dịch vụ', "showToast('Thêm dịch vụ CLS mới', 'info')", 'plus')}
+    <div class="section-heading wrap">
+      <div>
+        <h2>Danh mục Dịch vụ Cận Lâm Sàng</h2>
+        <p class="muted small">Thêm mới, cập nhật đơn giá hoặc ngừng áp dụng dịch vụ kỹ thuật.</p>
+      </div>
+      <div class="actions">
+        ${actionButton('Làm mới', 'refresh-admin-services', { iconName: 'refresh-cw', variant: 'secondary' })}
+        ${actionButton('Thêm dịch vụ CLS', 'open-add-service-modal', { iconName: 'plus' })}
+      </div>
     </div>
-    ${table(['Mã dịch vụ', 'Tên dịch vụ', 'Nhóm', 'Đơn giá', 'Trả kết quả', 'Trạng thái'], MOCK_DATA.services.map(s => `<tr><td>CLS-00${s.id}</td><td><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.dept)}</small></td><td>${escapeHtml(s.type)}</td><td class="numeric">${money(s.price)}</td><td>30 - 60 phút</td><td>${badge('Đang phục vụ', 'success')}</td></tr>`).join(''))}
+    ${
+      state.loading.adminServices && items.length === 0
+        ? `<p class="muted">Đang tải danh mục dịch vụ...</p>`
+        : items.length
+          ? table(
+              ['Mã DV', 'Tên dịch vụ', 'Nhóm', 'Đơn giá', 'Trạng thái', 'Thao tác'],
+              items
+                .map(
+                  s => `<tr>
+                    <td><strong>${escapeHtml(s.code)}</strong></td>
+                    <td><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.department || 'Phòng CLS')}</small></td>
+                    <td>${escapeHtml(serviceTypeLabel(s.serviceType))}</td>
+                    <td class="numeric"><strong>${escapeHtml(money(s.price))}</strong><small>/${escapeHtml(s.unit || 'Lần')}</small></td>
+                    <td>${statusBadge(String(s.isActive !== false).toUpperCase())}</td>
+                    <td>
+                      <div class="actions">
+                        ${actionButton('Sửa', 'open-edit-service-modal', {
+                          iconName: 'pencil',
+                          variant: 'secondary small',
+                          data: { id: s.id },
+                        })}
+                        ${
+                          s.isActive !== false
+                            ? iconButton('Ngừng dịch vụ', 'delete-admin-service', 'trash-2', {
+                                data: { id: s.id },
+                              })
+                            : ''
+                        }
+                      </div>
+                    </td>
+                  </tr>`,
+                )
+                .join(''),
+            )
+          : emptyState('microscope', 'Chưa có dịch vụ CLS', 'Bấm Thêm dịch vụ CLS để tạo mới.')
+    }
+    ${paginationBar(pagination, 'page-admin-services')}
   </section>`;
 }
-function renderAdminPharmacyTab() {
+
+function renderAdminMedicinesTab(state) {
+  const items = state.admin.medicines || [];
+  const pagination = state.admin.medicinesPagination || { page: 1, limit: 20, total: 0, totalPages: 1 };
+
   return /* HTML */ `<section class="surface">
-    <div class="section-heading">
-      <h2>Danh mục thuốc & tồn kho</h2>
-      ${button('Nhập thuốc mới', "showToast('Nhập thêm lô thuốc mới', 'info')", 'package-plus')}
+    <div class="section-heading wrap">
+      <div>
+        <h2>Danh mục Kho thuốc</h2>
+        <p class="muted small">Quản lý danh mục thuốc, hoạt chất, đơn giá bán lẻ và trạng thái cấp phát.</p>
+      </div>
+      <div class="actions">
+        ${actionButton('Làm mới', 'refresh-admin-medicines', { iconName: 'refresh-cw', variant: 'secondary' })}
+        ${actionButton('Thêm thuốc mới', 'open-add-medicine-catalog-modal', { iconName: 'package-plus' })}
+      </div>
     </div>
-    ${table(['Mã thuốc', 'Tên thuốc', 'Phân nhóm', 'Đơn vị', 'Giá bán lẻ', 'Tồn kho', 'Cảnh báo'], MOCK_DATA.medicines.map(m => `<tr><td>MED-${String(m.id).padStart(3, '0')}</td><td><strong>${escapeHtml(m.name)}</strong><small>${escapeHtml(m.active)}</small></td><td>${escapeHtml(m.group)}</td><td>${escapeHtml(m.unit)}</td><td class="numeric">${money(m.price)}</td><td>${150 + m.id * 80} ${escapeHtml(m.unit)}</td><td>${badge('Đủ cơ số', 'success')}</td></tr>`).join(''))}
+    ${
+      state.loading.adminMedicines && items.length === 0
+        ? `<p class="muted">Đang tải danh mục thuốc...</p>`
+        : items.length
+          ? table(
+              ['Mã thuốc', 'Tên thuốc / Hoạt chất', 'Đơn vị / Quy cách', 'Đơn giá', 'Trạng thái', 'Thao tác'],
+              items
+                .map(
+                  m => `<tr>
+                    <td><strong>${escapeHtml(m.code)}</strong></td>
+                    <td><strong>${escapeHtml(m.name)}</strong><small>${escapeHtml(m.activeIngredient || '')}</small></td>
+                    <td>${escapeHtml(m.unit)}<small>${escapeHtml(m.packaging || m.dosageForm || '')}</small></td>
+                    <td class="numeric"><strong>${escapeHtml(money(m.unitPrice))}</strong></td>
+                    <td>${statusBadge(String(m.isActive !== false).toUpperCase())}</td>
+                    <td>
+                      ${actionButton('Sửa', 'open-edit-medicine-catalog-modal', {
+                        iconName: 'pencil',
+                        variant: 'secondary small',
+                        data: { id: m.id },
+                      })}
+                    </td>
+                  </tr>`,
+                )
+                .join(''),
+            )
+          : emptyState('pill', 'Chưa có thuốc trong danh mục', 'Bấm Thêm thuốc mới để bổ sung vào kho.')
+    }
+    ${paginationBar(pagination, 'page-admin-medicines')}
   </section>`;
 }

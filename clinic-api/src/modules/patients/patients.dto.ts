@@ -4,8 +4,8 @@
  */
 
 import { z } from 'zod';
-import { dateOnly } from '../../utils/validation';
-import { normalizePhoneNumber } from '../../utils/phone.util';
+import { clinicDate, dateOnly } from '../../utils/validation';
+import { isValidPhoneNumber, normalizePhoneNumber } from '../../utils/phone.util';
 
 // Regex CCCD (12 chữ số) hoặc CMND (9 chữ số)
 const ID_CARD_REGEX = /^(\d{9}|\d{12})$/;
@@ -72,8 +72,11 @@ export const createPatientSchema = z.object({
   phone: z
     .string({ required_error: 'Số điện thoại là bắt buộc' })
     .trim()
+    .refine(isValidPhoneNumber, 'Số điện thoại Việt Nam không hợp lệ')
     .transform((val) => normalizePhoneNumber(val)),
-  dateOfBirth: dateOnly.optional(),
+  dateOfBirth: dateOnly
+    .refine((val) => val <= clinicDate(), 'Ngày sinh không được lớn hơn ngày hiện tại')
+    .optional(),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
   idCardNumber: z
     .string()
@@ -90,6 +93,10 @@ export const createPatientSchema = z.object({
   emergencyContactPhone: z
     .string()
     .trim()
+    .refine(
+      (val) => !val || isValidPhoneNumber(val),
+      'Số điện thoại liên hệ khẩn cấp không hợp lệ',
+    )
     .transform((val) => (val ? normalizePhoneNumber(val) : undefined))
     .optional(),
 });
@@ -135,9 +142,12 @@ export const updatePatientSchema = z.object({
   phone: z
     .string()
     .trim()
+    .refine(isValidPhoneNumber, 'Số điện thoại Việt Nam không hợp lệ')
     .transform((val) => normalizePhoneNumber(val))
     .optional(),
-  dateOfBirth: dateOnly.optional(),
+  dateOfBirth: dateOnly
+    .refine((val) => val <= clinicDate(), 'Ngày sinh không được lớn hơn ngày hiện tại')
+    .optional(),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
   idCardNumber: z
     .string()
@@ -154,6 +164,10 @@ export const updatePatientSchema = z.object({
   emergencyContactPhone: z
     .string()
     .trim()
+    .refine(
+      (val) => !val || isValidPhoneNumber(val),
+      'Số điện thoại liên hệ khẩn cấp không hợp lệ',
+    )
     .transform((val) => (val ? normalizePhoneNumber(val) : undefined))
     .optional(),
 });

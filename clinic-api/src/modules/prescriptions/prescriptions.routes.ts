@@ -14,6 +14,8 @@ import {
   createPrescriptionSchema,
   completeAndLockSchema,
   medicineCatalogQuerySchema,
+  createMedicineSchema,
+  updateMedicineSchema,
   icd10QuerySchema,
 } from './prescriptions.dto';
 
@@ -33,6 +35,30 @@ router.param('examinationId', recordAccess('examination', 'examinationId'));
  * @access  All authenticated roles
  */
 router.get('/medicines', validate(medicineCatalogQuerySchema, 'query'), controller.getMedicines);
+
+/**
+ * @route   POST /api/v1/prescriptions/medicines
+ * @desc    Thêm mới thuốc vào danh mục
+ * @access  ADMIN, MANAGER
+ */
+router.post(
+  '/medicines',
+  roleGuard(UserRole.ADMIN, UserRole.MANAGER),
+  validate(createMedicineSchema),
+  controller.createMedicine,
+);
+
+/**
+ * @route   PATCH /api/v1/prescriptions/medicines/:id
+ * @desc    Cập nhật thông tin / đơn giá thuốc trong danh mục
+ * @access  ADMIN, MANAGER
+ */
+router.patch(
+  '/medicines/:id',
+  roleGuard(UserRole.ADMIN, UserRole.MANAGER),
+  validate(updateMedicineSchema),
+  controller.updateMedicine,
+);
 
 /**
  * @route   GET /api/v1/prescriptions/icd10

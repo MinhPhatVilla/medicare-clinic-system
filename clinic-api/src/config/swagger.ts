@@ -11,7 +11,7 @@ export function setupSwagger(app: Express): void {
     '/api-docs',
     swaggerUi.serve,
     swaggerUi.setup(spec, {
-      customSiteTitle: 'MediCare API Docs',
+      customSiteTitle: 'AnTâm Clinic API Docs',
       swaggerOptions: { persistAuthorization: false },
     }),
   );

@@ -15,6 +15,7 @@ import {
   updateServiceOrderStatusSchema,
   payServiceOrdersSchema,
   createMedicalServiceSchema,
+  updateMedicalServiceSchema,
   enterServiceOrderResultSchema,
   technicianQueueQuerySchema,
   serviceCatalogQuerySchema,
@@ -25,7 +26,6 @@ const controller = new ServiceOrdersController();
 
 // Tất cả endpoints đều yêu cầu xác thực JWT
 router.use(authMiddleware);
-router.param('id', recordAccess('order', 'id'));
 router.param('examinationId', recordAccess('examination', 'examinationId'));
 
 // ============================================================
@@ -42,13 +42,36 @@ router.get('/catalog', validate(serviceCatalogQuerySchema, 'query'), controller.
 /**
  * @route   POST /api/v1/service-orders/catalog
  * @desc    Thêm mới dịch vụ vào danh mục niêm yết
- * @access  ADMIN
+ * @access  ADMIN, MANAGER
  */
 router.post(
   '/catalog',
-  roleGuard(UserRole.ADMIN),
+  roleGuard(UserRole.ADMIN, UserRole.MANAGER),
   validate(createMedicalServiceSchema),
   controller.createCatalogService,
+);
+
+/**
+ * @route   PATCH /api/v1/service-orders/catalog/:id
+ * @desc    Cập nhật thông tin / giá dịch vụ trong danh mục niêm yết
+ * @access  ADMIN, MANAGER
+ */
+router.patch(
+  '/catalog/:id',
+  roleGuard(UserRole.ADMIN, UserRole.MANAGER),
+  validate(updateMedicalServiceSchema),
+  controller.updateCatalogService,
+);
+
+/**
+ * @route   DELETE /api/v1/service-orders/catalog/:id
+ * @desc    Vô hiệu hóa dịch vụ trong danh mục niêm yết (isActive = false)
+ * @access  ADMIN, MANAGER
+ */
+router.delete(
+  '/catalog/:id',
+  roleGuard(UserRole.ADMIN, UserRole.MANAGER),
+  controller.deleteCatalogService,
 );
 
 // ============================================================
@@ -75,6 +98,7 @@ router.get(
 router.post(
   '/:id/result',
   roleGuard(UserRole.TECHNICIAN, UserRole.DOCTOR, UserRole.ADMIN),
+  recordAccess('order', 'id'),
   validate(enterServiceOrderResultSchema),
   controller.enterResult,
 );
@@ -112,7 +136,17 @@ router.get(
  * @desc    Lấy danh sách các chỉ định CLS và viện phí tạm tính của phiếu khám
  * @access  DOCTOR, RECEPTIONIST, CASHIER, ADMIN, PATIENT
  */
-router.get('/examination/:examinationId', controller.getOrdersByExamination);
+router.get(
+  '/examination/:examinationId',
+  roleGuard(
+    UserRole.DOCTOR,
+    UserRole.RECEPTIONIST,
+    UserRole.CASHIER,
+    UserRole.ADMIN,
+    UserRole.PATIENT,
+  ),
+  controller.getOrdersByExamination,
+);
 
 /**
  * @route   POST /api/v1/service-orders/examination/:examinationId/pay
@@ -128,18 +162,13 @@ router.post(
 
 /**
  * @route   PATCH /api/v1/service-orders/:id/status
- * @desc    Cập nhật trạng thái chỉ định CLS (PAID, IN_PROGRESS, COMPLETED kèm kết quả, CANCELLED)
- * @access  DOCTOR, RECEPTIONIST, CASHIER, TECHNICIAN, ADMIN
+ * @desc    Cập nhật trạng thái chỉ định CLS (IN_PROGRESS, COMPLETED kèm kết quả, CANCELLED)
+ * @access  DOCTOR, TECHNICIAN, ADMIN
  */
 router.patch(
   '/:id/status',
-  roleGuard(
-    UserRole.DOCTOR,
-    UserRole.RECEPTIONIST,
-    UserRole.CASHIER,
-    UserRole.TECHNICIAN,
-    UserRole.ADMIN,
-  ),
+  roleGuard(UserRole.DOCTOR, UserRole.TECHNICIAN, UserRole.ADMIN),
+  recordAccess('order', 'id'),
   validate(updateServiceOrderStatusSchema),
   controller.updateOrderStatus,
 );
@@ -149,6 +178,11 @@ router.patch(
  * @desc    Hủy chỉ định CLS (khi còn ở trạng thái ORDERED) và trừ lại viện phí tạm tính
  * @access  DOCTOR, ADMIN
  */
-router.delete('/:id', roleGuard(UserRole.DOCTOR, UserRole.ADMIN), controller.cancelOrder);
+router.delete(
+  '/:id',
+  roleGuard(UserRole.DOCTOR, UserRole.ADMIN),
+  recordAccess('order', 'id'),
+  controller.cancelOrder,
+);
 
 export default router;

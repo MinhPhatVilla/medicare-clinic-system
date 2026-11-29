@@ -23,6 +23,22 @@ export class PrescriptionsController {
   };
 
   /**
+   * POST /api/v1/prescriptions/medicines - Thêm mới thuốc vào danh mục (Admin/Manager)
+   */
+  createMedicine = async (req: Request, res: Response) => {
+    const medicine = await this.service.createMedicine(req.body);
+    ApiResponse.created(res, medicine, 'Thêm thuốc vào danh mục thành công');
+  };
+
+  /**
+   * PATCH /api/v1/prescriptions/medicines/:id - Cập nhật thông tin / đơn giá thuốc (Admin/Manager)
+   */
+  updateMedicine = async (req: Request, res: Response) => {
+    const medicine = await this.service.updateMedicine(req.params.id, req.body);
+    ApiResponse.success(res, medicine, 'Cập nhật thông tin thuốc thành công');
+  };
+
+  /**
    * GET /api/v1/prescriptions/icd10 - Tra cứu danh mục mã bệnh ICD-10
    */
   getIcd10Catalog = async (req: Request, res: Response) => {

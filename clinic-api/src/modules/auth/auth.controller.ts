@@ -119,10 +119,10 @@ export class AuthController {
    *         description: Chưa xác thực token
    */
   async changePassword(req: Request, res: Response): Promise<void> {
-    await authService.changePassword(req.user!.id, req.body as ChangePasswordDto);
+    const result = await authService.changePassword(req.user!.id, req.body as ChangePasswordDto);
     ApiResponse.success(
       res,
-      null,
+      result,
       'Đổi mật khẩu thành công. Vui lòng đăng nhập lại trên các thiết bị khác',
     );
   }

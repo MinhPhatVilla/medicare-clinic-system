@@ -24,7 +24,11 @@ export const serviceOrderItemSchema = z.object({
         'Loại dịch vụ phải là một trong các giá trị: LAB_TEST, IMAGING, ECG, ENDOSCOPY, OTHER',
     }),
   }),
-  fee: z.number().min(0, 'Phí dịch vụ không được âm'),
+  fee: z
+    .number()
+    .min(0, 'Phí dịch vụ không được âm')
+    .max(9999999999.99, 'Phí dịch vụ vượt quá giới hạn cho phép')
+    .multipleOf(0.01, 'Phí dịch vụ tối đa 2 chữ số thập phân'),
   notes: z.string().trim().max(500).optional(),
 });
 
@@ -182,7 +186,11 @@ export const createMedicalServiceSchema = z.object({
     .min(3, 'Tên dịch vụ tối thiểu 3 ký tự')
     .max(255),
   serviceType: z.nativeEnum(ServiceType),
-  price: z.number().min(0, 'Giá niêm yết không được âm'),
+  price: z
+    .number()
+    .min(0, 'Giá niêm yết không được âm')
+    .max(9999999999.99, 'Giá niêm yết vượt quá giới hạn cho phép')
+    .multipleOf(0.01, 'Giá niêm yết tối đa 2 chữ số thập phân'),
   unit: z.string().trim().default('Lần'),
   department: z.string().trim().optional(),
   description: z.string().trim().optional(),
@@ -190,3 +198,35 @@ export const createMedicalServiceSchema = z.object({
 });
 
 export type CreateMedicalServiceDto = z.infer<typeof createMedicalServiceSchema>;
+
+/**
+ * Schema cập nhật dịch vụ kỹ thuật trong danh mục (Admin/Manager)
+ * Lưu ý: không dùng .default() để tránh ghi đè giá trị cũ khi PATCH một phần.
+ */
+export const updateMedicalServiceSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .min(2, 'Mã dịch vụ tối thiểu 2 ký tự')
+      .max(30, 'Mã dịch vụ tối đa 30 ký tự')
+      .toUpperCase()
+      .optional(),
+    name: z.string().trim().min(3, 'Tên dịch vụ tối thiểu 3 ký tự').max(255).optional(),
+    serviceType: z.nativeEnum(ServiceType).optional(),
+    price: z
+      .number()
+      .min(0, 'Giá niêm yết không được âm')
+      .max(9999999999.99, 'Giá niêm yết vượt quá giới hạn cho phép')
+      .multipleOf(0.01, 'Giá niêm yết tối đa 2 chữ số thập phân')
+      .optional(),
+    unit: z.string().trim().min(1, 'Đơn vị tính không được để trống').max(50).optional(),
+    department: z.string().trim().max(150).nullable().optional(),
+    description: z.string().trim().nullable().optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'Cần cung cấp ít nhất 1 trường để cập nhật',
+  });
+
+export type UpdateMedicalServiceDto = z.infer<typeof updateMedicalServiceSchema>;

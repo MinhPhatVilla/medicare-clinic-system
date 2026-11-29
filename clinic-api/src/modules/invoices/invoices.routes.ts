@@ -105,12 +105,12 @@ router.get(
 /**
  * @route POST /api/v1/invoices/generate-from-examination/:examinationId
  * @desc Sinh hoặc cập nhật Hóa đơn tổng hợp tự động từ Phiếu khám bệnh
- * @access CASHIER, RECEPTIONIST, ADMIN, DOCTOR
+ * @access CASHIER, RECEPTIONIST, ADMIN
  */
 router.post(
   '/generate-from-examination/:examinationId',
   validate(examinationIdSchema, 'params'),
-  roleGuard(UserRole.CASHIER, UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.DOCTOR),
+  roleGuard(UserRole.CASHIER, UserRole.RECEPTIONIST, UserRole.ADMIN),
   validate(generateInvoiceSchema),
   recordAccess('examination', 'examinationId'),
   controller.generateFromExamination,

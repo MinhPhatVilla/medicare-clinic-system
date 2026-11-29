@@ -26,5 +26,5 @@ http.createServer((request, response) => {
     response.end(request.method === 'HEAD' ? undefined : content);
   });
 }).listen(port, '127.0.0.1', () => {
-  process.stdout.write(`MediCare frontend: http://127.0.0.1:${port}\n`);
+  process.stdout.write(`AnTâm Clinic frontend: http://127.0.0.1:${port}\n`);
 });

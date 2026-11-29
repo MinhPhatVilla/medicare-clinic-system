@@ -19,6 +19,7 @@ import bcrypt from 'bcrypt';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { AppDataSource } from '../config/database';
+import { clinicDate } from '../utils/validation';
 import { User, UserRole } from '../models/User.entity';
 import { Doctor, Specialty } from '../models/Doctor.entity';
 import { Patient, Gender, BloodType } from '../models/Patient.entity';
@@ -61,6 +62,34 @@ const seedUsers = [
     password: 'Doctor@123',
     fullName: 'BS. Lê Thị Hương',
     phone: '0901000003',
+    role: UserRole.DOCTOR,
+  },
+  {
+    email: 'doctor.pham@medicare.vn',
+    password: 'Doctor@123',
+    fullName: 'BS.CKI Phạm Thu Hà',
+    phone: '0901000010',
+    role: UserRole.DOCTOR,
+  },
+  {
+    email: 'doctor.tran@medicare.vn',
+    password: 'Doctor@123',
+    fullName: 'PGS.TS Trần Quốc Bảo',
+    phone: '0901000011',
+    role: UserRole.DOCTOR,
+  },
+  {
+    email: 'doctor.vo@medicare.vn',
+    password: 'Doctor@123',
+    fullName: 'ThS.BS Võ Ngọc Lan',
+    phone: '0901000012',
+    role: UserRole.DOCTOR,
+  },
+  {
+    email: 'doctor.hoang@medicare.vn',
+    password: 'Doctor@123',
+    fullName: 'BS.CKII Hoàng Gia Huy',
+    phone: '0901000013',
     role: UserRole.DOCTOR,
   },
   {
@@ -118,11 +147,59 @@ const doctorProfiles = [
     rating: 4.9,
     totalReviews: 85,
   },
+  {
+    email: 'doctor.pham@medicare.vn',
+    specialty: Specialty.PEDIATRICS,
+    qualification: 'BS.CKI',
+    roomNumber: 'Phòng 102',
+    experienceYears: 9,
+    license: 'CCHN-008910',
+    bio: 'Chuyên khám và tư vấn hô hấp, dinh dưỡng và tiêm chủng cho trẻ em',
+    consultationFee: 320000,
+    rating: 4.85,
+    totalReviews: 94,
+  },
+  {
+    email: 'doctor.tran@medicare.vn',
+    specialty: Specialty.ORTHOPEDICS,
+    qualification: 'PGS.TS',
+    roomNumber: 'Phòng 203',
+    experienceYears: 18,
+    license: 'CCHN-003456',
+    bio: 'Chuyên sâu điều trị thoái hóa khớp, cột sống và phục hồi chức năng vận động',
+    consultationFee: 450000,
+    rating: 4.95,
+    totalReviews: 142,
+  },
+  {
+    email: 'doctor.vo@medicare.vn',
+    specialty: Specialty.DERMATOLOGY,
+    qualification: 'ThS.BS',
+    roomNumber: 'Phòng 104',
+    experienceYears: 11,
+    license: 'CCHN-007721',
+    bio: 'Điều trị viêm da cơ địa, dị ứng da và chăm sóc da liễu thẩm mỹ chuẩn y khoa',
+    consultationFee: 350000,
+    rating: 4.8,
+    totalReviews: 76,
+  },
+  {
+    email: 'doctor.hoang@medicare.vn',
+    specialty: Specialty.ENT,
+    qualification: 'BS.CKII',
+    roomNumber: 'Phòng 204',
+    experienceYears: 13,
+    license: 'CCHN-009120',
+    bio: 'Nội soi chẩn đoán và điều trị viêm xoang, viêm họng mạn tính và bệnh lý tai mũi họng',
+    consultationFee: 350000,
+    rating: 4.9,
+    totalReviews: 108,
+  },
 ];
 
 async function seed(): Promise<void> {
   if (env.NODE_ENV === 'production') throw new Error('Demo seed is disabled in production');
-  logger.info('🌱 Bắt đầu seed dữ liệu MediCare...');
+  logger.info('🌱 Bắt đầu seed dữ liệu AnTâm Clinic...');
 
   await AppDataSource.initialize();
   await AppDataSource.transaction(async (manager) => {
@@ -152,7 +229,9 @@ async function seed(): Promise<void> {
       // Tạo hồ sơ Patient mẫu
       if (
         userData.role === UserRole.PATIENT &&
-        !(await patientRepo.findOne({ where: { userId: user.id } }))
+        !(await patientRepo.findOne({
+          where: [{ userId: user.id }, { patientCode: 'BN-202412-0001' }],
+        }))
       ) {
         const patient = patientRepo.create({
           patientCode: 'BN-202412-0001',
@@ -176,7 +255,41 @@ async function seed(): Promise<void> {
       }
     }
 
-    // Tạo hồ sơ Doctor & Lịch làm việc DoctorSchedule
+    // Dải ngày hôm nay .. +7 ngày theo Asia/Ho_Chi_Minh
+    const todayStr = clinicDate();
+    const baseDate = new Date(`${todayStr}T00:00:00Z`);
+    const daysOfWeek = [
+      DayOfWeek.SUNDAY,
+      DayOfWeek.MONDAY,
+      DayOfWeek.TUESDAY,
+      DayOfWeek.WEDNESDAY,
+      DayOfWeek.THURSDAY,
+      DayOfWeek.FRIDAY,
+      DayOfWeek.SATURDAY,
+    ];
+    const dateRange: Array<{ dateOnly: string; dayOfWeek: DayOfWeek }> = [];
+    for (let i = 0; i <= 7; i++) {
+      const d = new Date(baseDate.getTime() + i * 24 * 60 * 60 * 1000);
+      dateRange.push({
+        dateOnly: d.toISOString().slice(0, 10),
+        dayOfWeek: daysOfWeek[d.getUTCDay()],
+      });
+    }
+    const startDate = dateRange[0].dateOnly;
+    const endDate = dateRange[dateRange.length - 1].dateOnly;
+
+    const defaultSlots: Array<[string, string, string]> = [
+      ['08:00', '08:30', 'Ca sáng'],
+      ['08:30', '09:00', 'Ca sáng'],
+      ['09:00', '09:30', 'Ca sáng'],
+      ['09:30', '10:00', 'Ca sáng'],
+      ['10:00', '10:30', 'Ca sáng'],
+      ['14:00', '14:30', 'Ca chiều'],
+      ['14:30', '15:00', 'Ca chiều'],
+      ['15:00', '15:30', 'Ca chiều'],
+    ];
+
+    // Tạo hồ sơ Doctor & Lịch làm việc DoctorSchedule (prefetch + batch save idempotent)
     for (const profile of doctorProfiles) {
       const user = await userRepo.findOne({ where: { email: profile.email } });
       if (!user) continue;
@@ -190,46 +303,58 @@ async function seed(): Promise<void> {
         logger.info(`🩺 Tạo hồ sơ bác sĩ: ${profile.email}`);
       }
 
-      // Tạo lịch làm việc mẫu cho 7 ngày tới
-      const today = new Date();
-      const daysOfWeek = [
-        DayOfWeek.SUNDAY,
-        DayOfWeek.MONDAY,
-        DayOfWeek.TUESDAY,
-        DayOfWeek.WEDNESDAY,
-        DayOfWeek.THURSDAY,
-        DayOfWeek.FRIDAY,
-        DayOfWeek.SATURDAY,
-      ];
+      const existingSchedules = await scheduleRepo
+        .createQueryBuilder('s')
+        .where('s.doctorId = :doctorId', { doctorId: doctor.id })
+        .andWhere('s.workDate BETWEEN :startDate AND :endDate', { startDate, endDate })
+        .getMany();
 
-      for (let i = 1; i <= 5; i++) {
-        const workDate = new Date(today);
-        workDate.setDate(today.getDate() + i);
-        const dateOnly = `${workDate.getFullYear()}-${String(workDate.getMonth() + 1).padStart(2, '0')}-${String(workDate.getDate()).padStart(2, '0')}`;
-
-        const existingSchedule = await scheduleRepo.findOne({
-          where: {
-            doctorId: doctor.id,
-            workDate: dateOnly as unknown as Date,
-          },
+      const byDate = new Map<string, Array<{ start: string; end: string }>>();
+      for (const s of existingSchedules) {
+        const dKey =
+          s.workDate instanceof Date
+            ? clinicDate(s.workDate)
+            : String(s.workDate).slice(0, 10);
+        const list = byDate.get(dKey) || [];
+        list.push({
+          start: String(s.startTime).slice(0, 5),
+          end: String(s.endTime).slice(0, 5),
         });
+        byDate.set(dKey, list);
+      }
 
-        if (!existingSchedule) {
-          const schedule = scheduleRepo.create({
-            doctorId: doctor.id,
-            workDate: dateOnly as unknown as Date,
-            dayOfWeek: daysOfWeek[workDate.getDay()],
-            startTime: '08:00',
-            endTime: '08:30',
-            slotDurationMinutes: 30,
-            maxPatients: 3,
-            bookedPatients: 0,
-            isAvailable: true,
-            roomNumber: doctor.roomNumber || 'Phòng 101',
-            notes: 'Khung giờ khám buổi sáng',
-          });
-          await scheduleRepo.save(schedule);
+      const toCreate: DoctorSchedule[] = [];
+      for (const { dateOnly, dayOfWeek } of dateRange) {
+        const daySlots = byDate.get(dateOnly) || [];
+        byDate.set(dateOnly, daySlots);
+
+        for (const [startTime, endTime, shiftNote] of defaultSlots) {
+          const hasOverlap = daySlots.some(
+            (slot) => slot.start < endTime && slot.end > startTime,
+          );
+          if (!hasOverlap) {
+            toCreate.push(
+              scheduleRepo.create({
+                doctorId: doctor.id,
+                workDate: dateOnly as unknown as Date,
+                dayOfWeek,
+                startTime,
+                endTime,
+                slotDurationMinutes: 30,
+                maxPatients: 3,
+                bookedPatients: 0,
+                isAvailable: true,
+                roomNumber: doctor.roomNumber || 'Phòng 101',
+                notes: shiftNote,
+              }),
+            );
+            daySlots.push({ start: startTime, end: endTime });
+          }
         }
+      }
+
+      if (toCreate.length > 0) {
+        await scheduleRepo.save(toCreate);
       }
     }
 

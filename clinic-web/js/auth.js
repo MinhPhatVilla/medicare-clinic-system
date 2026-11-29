@@ -1,135 +1,191 @@
-const AUTH_STORAGE_KEY = 'medicare.auth.tokens';
-const API_BASE = 'http://localhost:3000/api/v1';
-const AUTH_ROLES = {
-  PATIENT: 'patient', DOCTOR: 'doctor', RECEPTIONIST: 'receptionist',
-  CASHIER: 'receptionist', ADMIN: 'admin', MANAGER: 'admin',
-};
-let authTokens = null;
-let authBusy = false;
-let refreshRequest = null;
+/* Authentication state, 8 backend roles -> 7 workspaces mapping & session restoration. */
+import {
+  AUTH_STORAGE_KEY,
+  apiRequest,
+  getAuthTokens,
+  saveAuthTokens,
+  registerSessionExpiredHandler,
+} from './api.js';
 
-function saveAuthTokens(tokens) {
-  authTokens = tokens;
-  try {
-    if (tokens) sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(tokens));
-    else sessionStorage.removeItem(AUTH_STORAGE_KEY);
-  } catch { /* The active session can still work when browser storage is unavailable. */ }
+export { AUTH_STORAGE_KEY, getAuthTokens, saveAuthTokens };
+
+export const AUTH_ROLES = {
+  PATIENT: 'patient',
+  RECEPTIONIST: 'receptionist',
+  DOCTOR: 'doctor',
+  TECHNICIAN: 'technician',
+  CASHIER: 'cashier',
+  PHARMACIST: 'pharmacist',
+  ADMIN: 'admin',
+  MANAGER: 'admin',
+};
+
+export const DEFAULT_VIEW_BY_ROLE = {
+  patient: 'patient-dashboard',
+  receptionist: 'receptionist-dashboard',
+  doctor: 'doctor-dashboard',
+  technician: 'technician-dashboard',
+  cashier: 'cashier-dashboard',
+  pharmacist: 'pharmacist-dashboard',
+  admin: 'admin-dashboard',
+};
+
+export const ROLE_LABELS = {
+  PATIENT: 'Bệnh nhân',
+  RECEPTIONIST: 'Lễ tân',
+  DOCTOR: 'Bác sĩ',
+  TECHNICIAN: 'Kỹ thuật viên CLS',
+  CASHIER: 'Thu ngân',
+  PHARMACIST: 'Dược sĩ Nhà thuốc',
+  ADMIN: 'Quản trị viên',
+  MANAGER: 'Quản lý',
+};
+
+let authBusy = false;
+let appBridge = null;
+
+export function bindAuthApp(bridge) {
+  appBridge = bridge;
+  registerSessionExpiredHandler(() => {
+    if (!appBridge) return;
+    appBridge.resetSessionState();
+    appBridge.navigate('login');
+  });
 }
 
-async function authRequest(path, body, authenticated = false, retry = true) {
-  let response;
-  try {
-    response = await fetch(`${API_BASE}/auth/${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: {
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(authenticated ? { Authorization: `Bearer ${authTokens?.accessToken || ''}` } : {}),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
-    });
-  } catch {
-    throw new Error('Không kết nối được máy chủ. Vui lòng kiểm tra backend và thử lại.');
-  }
-  if (response.status === 401 && authenticated && retry && authTokens?.refreshToken) {
-    if (!refreshRequest) {
-      refreshRequest = authRequest('refresh', { refreshToken: authTokens.refreshToken })
-        .then(saveAuthTokens).finally(() => { refreshRequest = null; });
-    }
-    await refreshRequest;
-    return authRequest(path, body, true, false);
-  }
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result?.success) {
-    throw new Error(result?.message || 'Yêu cầu chưa thành công. Vui lòng thử lại.');
-  }
+export async function authRequest(path, body, authenticated = false, retry = true) {
+  const clean = path.startsWith('/') ? path.slice(1) : path;
+  const result = await apiRequest(`/auth/${clean}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    body,
+    auth: authenticated,
+    retry,
+  });
   return result.data;
 }
 
-function setAuthMode(mode) {
-  if (authBusy) return;
-  AppState.authMode = mode;
-  render();
+export function setAuthMode(mode) {
+  if (authBusy || !appBridge) return;
+  appBridge.state.authMode = mode;
+  appBridge.render();
 }
 
-function enterAccount(user, redirect = true) {
-  const role = AUTH_ROLES[user.role];
-  if (!role) throw new Error('Vai trò này chưa có màn hình làm việc. Vui lòng liên hệ quản trị viên.');
-  AppState.currentUser = user;
-  AppState.currentRole = role;
+export function enterAccount(user, redirect = true) {
+  if (!appBridge) return;
+  const workspaceRole = AUTH_ROLES[user?.role];
+  if (!workspaceRole) {
+    throw new Error('Vai trò này chưa có màn hình làm việc. Vui lòng liên hệ quản trị viên.');
+  }
+  const state = appBridge.state;
+  state.currentUser = user;
+  state.currentRole = workspaceRole;
   if (redirect) {
-    const next = AppState.afterLogin;
-    AppState.afterLogin = null;
-    navigate(next?.startsWith(`${role}-`) ? next :
-      (user.role === 'CASHIER' ? 'receptionist-billing' : `${role}-dashboard`));
-  } else render();
+    const next = state.afterLogin;
+    state.afterLogin = null;
+    const defaultView = DEFAULT_VIEW_BY_ROLE[workspaceRole] || 'landing';
+    appBridge.navigate(next?.startsWith(`${workspaceRole}-`) ? next : defaultView, workspaceRole);
+  } else {
+    appBridge.render();
+  }
 }
 
-async function handleLogin() {
+export async function handleLogin() {
+  if (!appBridge) return;
+  const state = appBridge.state;
   const form = document.getElementById('authForm');
   if (authBusy || !form?.reportValidity()) return;
-  const registering = AppState.authMode === 'register';
+
+  const registering = state.authMode === 'register';
   const fields = new FormData(form);
-  const body = { email: fields.get('email').trim(), password: fields.get('password') };
+  const body = {
+    email: String(fields.get('email') || '').trim(),
+    password: String(fields.get('password') || ''),
+  };
   const error = document.getElementById('authError');
-  error.textContent = '';
+  if (error) error.textContent = '';
+
   if (registering) {
-    body.fullName = fields.get('fullName').trim();
+    body.fullName = String(fields.get('fullName') || '').trim();
     if (body.fullName.length < 2 || !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/.test(body.password)) {
-      error.textContent = 'Họ tên cần ít nhất 2 ký tự. Mật khẩu cần chữ hoa, chữ thường và chữ số.';
+      if (error) {
+        error.textContent = 'Họ tên cần ít nhất 2 ký tự. Mật khẩu cần chữ hoa, chữ thường và chữ số.';
+      }
       return;
     }
-    if (body.password !== fields.get('confirmation')) {
-      error.textContent = 'Mật khẩu xác nhận chưa khớp.';
+    if (body.password !== String(fields.get('confirmation') || '')) {
+      if (error) error.textContent = 'Mật khẩu xác nhận chưa khớp.';
       return;
     }
   }
+
   authBusy = true;
   const submit = form.querySelector('[type="submit"]');
-  submit.disabled = true;
+  if (submit) submit.disabled = true;
   form.setAttribute('aria-busy', 'true');
+
   try {
-    const session = await authRequest(registering ? 'register' : 'login', body);
+    const session = await authRequest(registering ? 'register' : 'login', body, false);
+    state.isLoggingOut = false;
     saveAuthTokens(session.tokens);
-    enterAccount(session.user);
-    showToast(registering ? 'Đăng ký tài khoản thành công.' : 'Đăng nhập thành công.', 'success');
+    enterAccount(session.user, true);
+    appBridge.showToast(
+      registering ? 'Đăng ký tài khoản thành công.' : 'Đăng nhập thành công.',
+      'success',
+    );
   } catch (failure) {
     saveAuthTokens(null);
-    error.textContent = failure.message;
+    if (error) error.textContent = failure.message;
   } finally {
     authBusy = false;
-    submit.disabled = false;
+    if (submit) submit.disabled = false;
     form.removeAttribute('aria-busy');
   }
 }
 
-async function restoreAuth() {
+export async function restoreAuth() {
+  if (!appBridge) return;
+  const state = appBridge.state;
   try {
-    authTokens = JSON.parse(sessionStorage.getItem(AUTH_STORAGE_KEY) || 'null');
-    if (!authTokens?.accessToken) return;
+    const tokens = getAuthTokens();
+    if (!tokens?.accessToken) return;
     authBusy = true;
+    state.isLoggingOut = false;
     const user = await authRequest('profile', undefined, true);
-    enterAccount(user, AppState.currentView === 'login');
+    const shouldRedirect =
+      state.currentView === 'login' ||
+      (state.currentView !== 'landing' &&
+        state.currentView.split('-')[0] !== AUTH_ROLES[user.role]);
+    enterAccount(user, shouldRedirect);
   } catch {
     saveAuthTokens(null);
-    showToast('Không thể khôi phục phiên. Vui lòng đăng nhập lại.', 'warning');
-  } finally { authBusy = false; }
+    appBridge.showToast('Không thể khôi phục phiên. Vui lòng đăng nhập lại.', 'warning');
+  } finally {
+    authBusy = false;
+  }
 }
 
-async function handleLogout() {
-  if (authBusy) return;
+export async function handleLogout() {
+  if (!appBridge || authBusy) return;
   authBusy = true;
   let failed = false;
-  try { await authRequest('logout', {}, true); }
-  catch { failed = true; }
-  finally {
+  try {
+    await appBridge.prepareLogout?.();
+    const tokens = getAuthTokens();
+    if (tokens?.accessToken) {
+      await authRequest('logout', {}, true, false);
+    }
+  } catch {
+    failed = true;
+  } finally {
     saveAuthTokens(null);
-    AppState.currentUser = null;
-    AppState.currentRole = null;
-    AppState.afterLogin = null;
-    AppState.authMode = 'login';
+    appBridge.resetSessionState();
     authBusy = false;
-    navigate('login');
+    appBridge.navigate('login');
   }
-  if (failed) showToast('Đã thoát trên trình duyệt; chưa xác nhận thu hồi phiên trên máy chủ.', 'warning');
+  if (failed) {
+    appBridge.showToast(
+      'Đã thoát trên trình duyệt; chưa xác nhận thu hồi phiên trên máy chủ.',
+      'warning',
+    );
+  }
 }

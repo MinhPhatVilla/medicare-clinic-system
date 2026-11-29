@@ -43,6 +43,12 @@ export class PatientsService {
   }
   private async saveNewPatient(dto: CreatePatientDto, currentUser?: User): Promise<Patient> {
     const phone = normalizePhoneNumber(dto.phone);
+    await this.manager.query('SELECT pg_advisory_xact_lock(72001, hashtext($1))', [phone]);
+    if (dto.idCardNumber?.trim()) {
+      await this.manager.query('SELECT pg_advisory_xact_lock(72002, hashtext($1))', [
+        dto.idCardNumber.trim(),
+      ]);
+    }
 
     // 1. Kiểm tra trùng số điện thoại trong bảng patients
     const existingPatientPhone = await this.patientRepo.findOne({
@@ -226,6 +232,9 @@ export class PatientsService {
     if (dto.phone) {
       const normalizedPhone = normalizePhoneNumber(dto.phone);
       if (normalizedPhone !== patient.phone) {
+        await this.manager.query('SELECT pg_advisory_xact_lock(72001, hashtext($1))', [
+          normalizedPhone,
+        ]);
         const existingPhone = await this.patientRepo.findOne({
           where: { phone: normalizedPhone, isActive: true },
         });
@@ -238,6 +247,16 @@ export class PatientsService {
 
         // Đồng bộ SĐT qua bảng User nếu có liên kết
         if (patient.userId) {
+          const conflictingUser = await this.userRepo
+            .createQueryBuilder('u')
+            .where('u.phone = :phone', { phone: normalizedPhone })
+            .andWhere('u.id != :userId', { userId: patient.userId })
+            .getExists();
+          if (conflictingUser) {
+            throw new ConflictError(
+              `Số điện thoại "${normalizedPhone}" đã được sử dụng bởi tài khoản khác`,
+            );
+          }
           await this.userRepo.update(patient.userId, { phone: normalizedPhone });
         }
       }
@@ -246,6 +265,7 @@ export class PatientsService {
     // Kiểm tra trùng CCCD nếu có thay đổi
     if (dto.idCardNumber && dto.idCardNumber.trim() !== patient.idCardNumber) {
       const idCard = dto.idCardNumber.trim();
+      await this.manager.query('SELECT pg_advisory_xact_lock(72002, hashtext($1))', [idCard]);
       const existingIdCard = await this.patientRepo.findOne({
         where: { idCardNumber: idCard, isActive: true },
       });

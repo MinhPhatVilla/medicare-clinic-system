@@ -17,6 +17,7 @@ import { Appointment, AppointmentStatus } from '../../models/Appointment.entity'
 import { Doctor } from '../../models/Doctor.entity';
 import { User, UserRole } from '../../models/User.entity';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../exceptions/AppError';
+import { clinicDate } from '../../utils/validation';
 import type { SaveDraftExaminationDto, CompleteExaminationDto } from './examinations.dto';
 
 export class ExaminationsService {
@@ -56,7 +57,7 @@ export class ExaminationsService {
   async getWaitingQueue(currentUser: User, dateStr?: string) {
     const doctor =
       currentUser.role === UserRole.DOCTOR ? await this.getDoctorProfile(currentUser) : null;
-    const targetDate = dateStr || new Date().toISOString().slice(0, 10);
+    const targetDate = dateStr || clinicDate();
 
     const appointments = await this.appointmentRepo.find({
       where: {
@@ -157,6 +158,9 @@ export class ExaminationsService {
         throw new BadRequestError('Can check-in truoc khi kham');
       }
       const { followUpDate, ...fields } = dto;
+      if (followUpDate !== undefined && followUpDate < clinicDate()) {
+        throw new BadRequestError('Ngày tái khám không được ở trong quá khứ');
+      }
       Object.assign(exam, fields);
       if (followUpDate !== undefined) exam.followUpDate = new Date(followUpDate);
       const bmi = this.calculateBMI(Number(exam.weight), Number(exam.height));

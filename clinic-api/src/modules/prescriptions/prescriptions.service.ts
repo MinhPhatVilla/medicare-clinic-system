@@ -3,6 +3,7 @@
  * @description Service xử lý Kê đơn thuốc, Danh mục thuốc, Tra cứu ICD-10 & Hoàn tất khóa bệnh án
  */
 
+import { randomBytes } from 'crypto';
 import { EntityManager, Repository } from 'typeorm';
 import { AppDataSource } from '../../config/database';
 import {
@@ -17,12 +18,19 @@ import { Appointment, AppointmentStatus } from '../../models/Appointment.entity'
 import { Invoice, InvoiceStatus } from '../../models/Invoice.entity';
 import { ServiceOrder, ServiceOrderStatus } from '../../models/ServiceOrder.entity';
 import { Doctor } from '../../models/Doctor.entity';
-import { NotFoundError, BadRequestError } from '../../exceptions/AppError';
-import { calculateInvoiceAmounts, lockBillingExamination } from '../invoices/invoice-integrity';
+import { NotFoundError, BadRequestError, ConflictError } from '../../exceptions/AppError';
+import { clinicDate, escapeLike } from '../../utils/validation';
+import {
+  calculateInvoiceAmounts,
+  lockBillingExamination,
+  moneyInCents,
+} from '../invoices/invoice-integrity';
 import {
   CreatePrescriptionDto,
   CompleteAndLockDto,
   MedicineCatalogQueryDto,
+  CreateMedicineDto,
+  UpdateMedicineDto,
   Icd10QueryDto,
 } from './prescriptions.dto';
 
@@ -96,8 +104,8 @@ export class PrescriptionsService {
 
     if (query.search) {
       qb.andWhere(
-        '(LOWER(med.name) LIKE LOWER(:search) OR LOWER(med.code) LIKE LOWER(:search) OR LOWER(med.activeIngredient) LIKE LOWER(:search))',
-        { search: `%${query.search}%` },
+        "(LOWER(med.name) LIKE LOWER(:search) ESCAPE '\\' OR LOWER(med.code) LIKE LOWER(:search) ESCAPE '\\' OR LOWER(med.activeIngredient) LIKE LOWER(:search) ESCAPE '\\')",
+        { search: `%${escapeLike(query.search)}%` },
       );
     }
 
@@ -118,6 +126,55 @@ export class PrescriptionsService {
         totalPages: Math.ceil(total / limit),
       },
     };
+  }
+
+  /**
+   * Thêm mới thuốc vào danh mục (Admin/Manager)
+   */
+  async createMedicine(dto: CreateMedicineDto) {
+    const existing = await this.medicineRepo.findOne({
+      where: { code: dto.code },
+    });
+    if (existing) {
+      throw new ConflictError(`Mã thuốc ${dto.code} đã tồn tại trong danh mục`);
+    }
+
+    const medicine = this.medicineRepo.create(dto);
+    return await this.medicineRepo.save(medicine);
+  }
+
+  /**
+   * Cập nhật thông tin / đơn giá thuốc trong danh mục (Admin/Manager)
+   */
+  async updateMedicine(id: string, dto: UpdateMedicineDto) {
+    const medicine = await this.medicineRepo.findOne({ where: { id } });
+    if (!medicine) {
+      throw new NotFoundError('Thuốc');
+    }
+
+    if (dto.code !== undefined && dto.code !== medicine.code) {
+      const existing = await this.medicineRepo.findOne({ where: { code: dto.code } });
+      if (existing && existing.id !== id) {
+        throw new ConflictError(`Mã thuốc ${dto.code} đã tồn tại trong danh mục`);
+      }
+      medicine.code = dto.code;
+    }
+
+    if (dto.name !== undefined) medicine.name = dto.name;
+    if (dto.activeIngredient !== undefined) medicine.activeIngredient = dto.activeIngredient;
+    if (dto.unit !== undefined) medicine.unit = dto.unit;
+    if (dto.unitPrice !== undefined) medicine.unitPrice = dto.unitPrice;
+    if (dto.dosageForm !== undefined) medicine.dosageForm = dto.dosageForm as unknown as string;
+    if (dto.packaging !== undefined) medicine.packaging = dto.packaging as unknown as string;
+    if (dto.usageInstructions !== undefined) {
+      medicine.usageInstructions = dto.usageInstructions as unknown as string;
+    }
+    if (dto.manufacturer !== undefined) {
+      medicine.manufacturer = dto.manufacturer as unknown as string;
+    }
+    if (dto.isActive !== undefined) medicine.isActive = dto.isActive;
+
+    return await this.medicineRepo.save(medicine);
   }
 
   /**
@@ -193,10 +250,10 @@ export class PrescriptionsService {
       relations: ['details'],
     });
 
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const dateStr = clinicDate().replace(/-/g, '');
 
     if (!prescription) {
-      const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+      const random = randomBytes(4).toString('hex').toUpperCase();
       prescription = this.prescriptionRepo.create({
         prescriptionCode: `DT-${dateStr}-${random}`,
         examinationId: examination.id,
@@ -218,14 +275,35 @@ export class PrescriptionsService {
     }
 
     // Tạo các dòng thuốc chi tiết kèm liều dùng sáng - trưa - chiều - tối
-    let totalMedicineFee = 0;
+    let totalMedicineCents = 0;
     const detailEntities: PrescriptionDetail[] = [];
 
     for (const med of dto.medicines) {
-      const unitPrice = Number(med.unitPrice || 0);
+      let resolvedName = med.medicineName;
+      let resolvedCode = med.medicineCode;
+      let resolvedActiveIngredient = med.activeIngredient;
+      let unitPriceCents = moneyInCents(med.unitPrice ?? 0);
+
+      if (med.medicineId) {
+        const catalogMed = await this.medicineRepo.findOne({
+          where: { id: med.medicineId, isActive: true },
+        });
+        if (!catalogMed) {
+          throw new NotFoundError('Thuốc đang hoạt động trong danh mục');
+        }
+        resolvedName = catalogMed.name;
+        resolvedCode = catalogMed.code;
+        resolvedActiveIngredient = catalogMed.activeIngredient || med.activeIngredient;
+        unitPriceCents = moneyInCents(catalogMed.unitPrice);
+      }
+
+      const unitPrice = unitPriceCents / 100;
       const quantity = Number(med.quantity || 1);
-      const totalPrice = (Math.round(unitPrice * 100) * quantity) / 100;
-      totalMedicineFee = (Math.round(totalMedicineFee * 100) + Math.round(totalPrice * 100)) / 100;
+      const totalPriceCents = unitPriceCents * quantity;
+      const totalPrice = totalPriceCents / 100;
+      moneyInCents(totalPrice);
+      totalMedicineCents += totalPriceCents;
+      moneyInCents(totalMedicineCents / 100);
 
       // Xây dựng chuỗi tần suất nếu chưa có
       const frequencyStr =
@@ -236,9 +314,9 @@ export class PrescriptionsService {
       const detail = this.detailRepo.create({
         prescriptionId: prescription.id,
         medicineId: med.medicineId,
-        medicineName: med.medicineName,
-        medicineCode: med.medicineCode,
-        activeIngredient: med.activeIngredient,
+        medicineName: resolvedName,
+        medicineCode: resolvedCode,
+        activeIngredient: resolvedActiveIngredient,
         dosage: med.dosage,
         routeOfAdministration: med.routeOfAdministration || 'Uống',
         morningDose: med.morningDose,
@@ -257,6 +335,8 @@ export class PrescriptionsService {
 
       detailEntities.push(detail);
     }
+
+    const totalMedicineFee = totalMedicineCents / 100;
 
     const savedDetails = await this.detailRepo.save(detailEntities);
     prescription.details = savedDetails;
@@ -340,6 +420,9 @@ export class PrescriptionsService {
     if (dto.icd10Description) examination.icd10Description = dto.icd10Description;
     if (dto.clinicalNotes) examination.clinicalNotes = dto.clinicalNotes;
     if (dto.treatmentPlan) examination.treatmentPlan = dto.treatmentPlan;
+    if (dto.followUpDate && dto.followUpDate < clinicDate()) {
+      throw new BadRequestError('Ngày tái khám không được ở trong quá khứ');
+    }
     if (dto.followUpDate) examination.followUpDate = new Date(dto.followUpDate);
     if (dto.followUpNotes) examination.followUpNotes = dto.followUpNotes;
 
@@ -425,24 +508,31 @@ export class PrescriptionsService {
     const activeCls = await this.serviceOrderRepo.find({
       where: { examinationId: examination.id },
     });
-    const serviceFee = activeCls
-      .filter((o) => o.status !== ServiceOrderStatus.CANCELLED)
-      .reduce((sum, o) => sum + Number(o.fee), 0);
+    const serviceFee =
+      activeCls
+        .filter((o) => o.status !== ServiceOrderStatus.CANCELLED)
+        .reduce((sum, o) => sum + moneyInCents(o.fee), 0) / 100;
 
     // 3. Tổng tiền thuốc từ Prescription
     const rx = await this.prescriptionRepo.findOne({
       where: { examinationId: examination.id },
     });
-    const medicineFee = Number(rx?.totalMedicineFee || 0);
+    const medicineFee = moneyInCents(rx?.totalMedicineFee || 0) / 100;
 
     // 4. Tìm hoặc tạo hóa đơn thu ngân
     let invoice = await this.invoiceRepo.findOne({ where: { appointmentId } });
 
-    const totalSubtotal = consultationFee + serviceFee + medicineFee;
+    const amounts = calculateInvoiceAmounts({
+      consultationFee,
+      serviceFee,
+      medicineFee,
+      insuranceCovered: 0,
+      discountAmount: 0,
+    });
 
     if (!invoice) {
-      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+      const dateStr = clinicDate().replace(/-/g, '');
+      const random = randomBytes(4).toString('hex').toUpperCase();
       const invoiceNumber = `HD-${dateStr}-${random}`;
 
       invoice = this.invoiceRepo.create({
@@ -450,12 +540,12 @@ export class PrescriptionsService {
         appointmentId,
         examinationId: examination.id,
         patientId: examination.patientId,
-        consultationFee,
-        serviceFee,
-        medicineFee,
+        consultationFee: amounts.consultationFee,
+        serviceFee: amounts.serviceFee,
+        medicineFee: amounts.medicineFee,
         insuranceCovered: 0,
         discountAmount: 0,
-        totalAmount: totalSubtotal,
+        totalAmount: amounts.totalAmount,
         status: InvoiceStatus.PENDING,
         notes: 'Bảng kê viện phí chuyển từ Bác sĩ sau khi hoàn tất khám',
       });

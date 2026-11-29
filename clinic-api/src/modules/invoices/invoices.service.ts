@@ -321,7 +321,24 @@ export class InvoicesService {
   async getInvoiceDetail(invoiceId: string, actor?: User) {
     const invoice = await this.invoiceRepo.findOne({
       where: { id: invoiceId },
-      select: { examination: { doctor: { user: { id: true, fullName: true } } } },
+      select: {
+        examination: {
+          id: true,
+          doctorId: true,
+          status: true,
+          isLocked: true,
+          diagnosis: true,
+          icd10Code: true,
+          completedAt: true,
+          doctor: {
+            id: true,
+            userId: true,
+            specialty: true,
+            roomNumber: true,
+            user: { id: true, fullName: true },
+          },
+        },
+      },
       relations: [
         'patient',
         'appointment',
@@ -345,14 +362,8 @@ export class InvoicesService {
     if (actor?.role === UserRole.DOCTOR && invoice.examination?.doctor?.userId !== actor.id) {
       throw new ForbiddenError('Bạn chỉ được xem hóa đơn ca khám mình phụ trách.');
     }
-
-    // Lấy chi tiết danh sách Cận lâm sàng đã chỉ định
-    let serviceOrders: ServiceOrder[] = [];
-    if (invoice.examinationId) {
-      serviceOrders = await this.serviceOrderRepo.find({
-        where: { examinationId: invoice.examinationId },
-        order: { createdAt: 'ASC' },
-      });
+    if (actor?.role === UserRole.PHARMACIST && invoice.status !== InvoiceStatus.PAID) {
+      throw new ForbiddenError('Nhà thuốc chỉ được xem hóa đơn đã thanh toán có đơn thuốc.');
     }
 
     // Lấy chi tiết đơn thuốc đã kê
@@ -361,6 +372,18 @@ export class InvoicesService {
       prescription = await this.prescriptionRepo.findOne({
         where: { examinationId: invoice.examinationId },
         relations: ['details'],
+      });
+    }
+    if (actor?.role === UserRole.PHARMACIST && !prescription) {
+      throw new ForbiddenError('Nhà thuốc chỉ được xem hóa đơn đã thanh toán có đơn thuốc.');
+    }
+
+    // Lấy chi tiết danh sách Cận lâm sàng đã chỉ định
+    let serviceOrders: ServiceOrder[] = [];
+    if (invoice.examinationId) {
+      serviceOrders = await this.serviceOrderRepo.find({
+        where: { examinationId: invoice.examinationId },
+        order: { createdAt: 'ASC' },
       });
     }
 
@@ -656,8 +679,8 @@ export class InvoicesService {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
 
-    qb.orderBy('prescription.pharmacyNotifiedAt', 'ASC')
-      .addOrderBy('prescription.createdAt', 'ASC')
+    qb.orderBy('prescription.pharmacyNotifiedAt', 'DESC')
+      .addOrderBy('prescription.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
 
@@ -896,7 +919,7 @@ export class InvoicesService {
     const patient = invoice.patient || invoice.appointment?.patient;
     const summary = breakdown.summary;
     const lines: string[] = [
-      'MEDICARE CLINIC',
+      'ANTÂM CLINIC',
       'HÓA ĐƠN THANH TOÁN',
       '------------------------------------------',
       `Số hóa đơn: ${invoice.invoiceNumber}`,

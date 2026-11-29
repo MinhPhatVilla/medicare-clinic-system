@@ -7,6 +7,7 @@
  * - Lọc và phân trang trực tiếp ở tầng Database thay vì in-memory.
  */
 
+import { randomBytes } from 'crypto';
 import { EntityManager, Repository, In } from 'typeorm';
 import { AppDataSource } from '../../config/database';
 import { ServiceOrder, ServiceOrderStatus } from '../../models/ServiceOrder.entity';
@@ -15,14 +16,26 @@ import { Examination, ExaminationStatus } from '../../models/Examination.entity'
 import { Appointment } from '../../models/Appointment.entity';
 import { Invoice, InvoiceStatus } from '../../models/Invoice.entity';
 import { Doctor } from '../../models/Doctor.entity';
-import { NotFoundError, BadRequestError } from '../../exceptions/AppError';
-import { calculateInvoiceAmounts, lockBillingExamination } from '../invoices/invoice-integrity';
+import { User, UserRole } from '../../models/User.entity';
+import {
+  NotFoundError,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+} from '../../exceptions/AppError';
+import { clinicDate, escapeLike } from '../../utils/validation';
+import {
+  calculateInvoiceAmounts,
+  lockBillingExamination,
+  moneyInCents,
+} from '../invoices/invoice-integrity';
 import {
   CreateServiceOrdersDto,
   UpdateServiceOrderStatusDto,
   PayServiceOrdersDto,
   ServiceCatalogQueryDto,
   CreateMedicalServiceDto,
+  UpdateMedicalServiceDto,
   EnterServiceOrderResultDto,
   TechnicianQueueQueryDto,
 } from './service-orders.dto';
@@ -86,8 +99,8 @@ export class ServiceOrdersService {
     }
     if (query.search) {
       qb.andWhere(
-        '(LOWER(service.name) LIKE LOWER(:search) OR LOWER(service.code) LIKE LOWER(:search) OR LOWER(service.department) LIKE LOWER(:search))',
-        { search: `%${query.search}%` },
+        "(LOWER(service.name) LIKE LOWER(:search) ESCAPE '\\' OR LOWER(service.code) LIKE LOWER(:search) ESCAPE '\\' OR LOWER(service.department) LIKE LOWER(:search) ESCAPE '\\')",
+        { search: `%${escapeLike(query.search)}%` },
       );
     }
 
@@ -111,7 +124,7 @@ export class ServiceOrdersService {
   }
 
   /**
-   * Tạo mới dịch vụ vào danh mục (Admin)
+   * Tạo mới dịch vụ vào danh mục (Admin/Manager)
    */
   async createCatalogService(dto: CreateMedicalServiceDto) {
     const existing = await this.medicalServiceRepo.findOne({
@@ -122,6 +135,47 @@ export class ServiceOrdersService {
     }
 
     const service = this.medicalServiceRepo.create(dto);
+    return await this.medicalServiceRepo.save(service);
+  }
+
+  /**
+   * Cập nhật dịch vụ trong danh mục (Admin/Manager)
+   */
+  async updateCatalogService(id: string, dto: UpdateMedicalServiceDto) {
+    const service = await this.medicalServiceRepo.findOne({ where: { id } });
+    if (!service) {
+      throw new NotFoundError('Dịch vụ kỹ thuật');
+    }
+
+    if (dto.code !== undefined && dto.code !== service.code) {
+      const existing = await this.medicalServiceRepo.findOne({ where: { code: dto.code } });
+      if (existing && existing.id !== id) {
+        throw new ConflictError(`Mã dịch vụ ${dto.code} đã tồn tại trong danh mục`);
+      }
+      service.code = dto.code;
+    }
+
+    if (dto.name !== undefined) service.name = dto.name;
+    if (dto.serviceType !== undefined) service.serviceType = dto.serviceType;
+    if (dto.price !== undefined) service.price = dto.price;
+    if (dto.unit !== undefined) service.unit = dto.unit;
+    if (dto.department !== undefined) service.department = dto.department as unknown as string;
+    if (dto.description !== undefined) service.description = dto.description as unknown as string;
+    if (dto.isActive !== undefined) service.isActive = dto.isActive;
+
+    return await this.medicalServiceRepo.save(service);
+  }
+
+  /**
+   * Vô hiệu hóa dịch vụ trong danh mục (isActive = false, idempotent)
+   */
+  async deleteCatalogService(id: string) {
+    const service = await this.medicalServiceRepo.findOne({ where: { id } });
+    if (!service) {
+      throw new NotFoundError('Dịch vụ kỹ thuật');
+    }
+
+    service.isActive = false;
     return await this.medicalServiceRepo.save(service);
   }
 
@@ -162,22 +216,40 @@ export class ServiceOrdersService {
     );
 
     // Sinh mã phiếu chỉ định
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const dateStr = clinicDate().replace(/-/g, '');
 
     const createdOrders: ServiceOrder[] = [];
 
     for (const item of dto.services) {
-      const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+      let resolvedServiceName = item.serviceName;
+      let resolvedServiceCode = item.serviceCode;
+      let resolvedServiceType = item.serviceType;
+      let resolvedFee = moneyInCents(item.fee) / 100;
+
+      if (item.serviceId) {
+        const catalogService = await this.medicalServiceRepo.findOne({
+          where: { id: item.serviceId, isActive: true },
+        });
+        if (!catalogService) {
+          throw new NotFoundError('Dịch vụ kỹ thuật đang hoạt động trong danh mục');
+        }
+        resolvedServiceName = catalogService.name;
+        resolvedServiceCode = catalogService.code;
+        resolvedServiceType = catalogService.serviceType;
+        resolvedFee = moneyInCents(catalogService.price) / 100;
+      }
+
+      const randomCode = randomBytes(4).toString('hex').toUpperCase();
       const orderNumber = `CLS-${dateStr}-${randomCode}`;
 
       const order = this.serviceOrderRepo.create({
         orderNumber,
         examinationId: examination.id,
         serviceId: item.serviceId,
-        serviceName: item.serviceName,
-        serviceCode: item.serviceCode,
-        serviceType: item.serviceType,
-        fee: item.fee,
+        serviceName: resolvedServiceName,
+        serviceCode: resolvedServiceCode,
+        serviceType: resolvedServiceType,
+        fee: resolvedFee,
         notes: item.notes,
         status: ServiceOrderStatus.ORDERED, // Trạng thái ban đầu: ORDERED (Đã chỉ định)
       });
@@ -189,10 +261,11 @@ export class ServiceOrdersService {
 
     // Tự động đồng bộ các dịch vụ này vào chi phí tạm tính của bệnh nhân
     const estimatedInvoice = await this.syncEstimatedInvoice(examination.id);
+    const totalNewCents = savedOrders.reduce((sum, o) => sum + moneyInCents(o.fee), 0);
 
     return {
       orders: savedOrders,
-      totalNewFee: savedOrders.reduce((sum, o) => sum + Number(o.fee), 0),
+      totalNewFee: totalNewCents / 100,
       estimatedInvoice,
     };
   }
@@ -251,11 +324,34 @@ export class ServiceOrdersService {
   /**
    * Cập nhật trạng thái chỉ định CLS (PAID, IN_PROGRESS, COMPLETED, CANCELLED)
    */
-  async updateOrderStatus(orderId: string, dto: UpdateServiceOrderStatusDto) {
-    return this.withLockedOrder(orderId, (service) => service.saveOrderStatus(orderId, dto));
+  async updateOrderStatus(orderId: string, dto: UpdateServiceOrderStatusDto, currentUser?: User) {
+    return this.withLockedOrder(orderId, (service) =>
+      service.saveOrderStatus(orderId, dto, currentUser),
+    );
   }
 
-  private async saveOrderStatus(orderId: string, dto: UpdateServiceOrderStatusDto) {
+  private async saveOrderStatus(
+    orderId: string,
+    dto: UpdateServiceOrderStatusDto,
+    currentUser?: User,
+  ) {
+    if (currentUser) {
+      if (
+        dto.status === ServiceOrderStatus.CANCELLED &&
+        ![UserRole.DOCTOR, UserRole.ADMIN].includes(currentUser.role)
+      ) {
+        throw new ForbiddenError('Chỉ bác sĩ hoặc quản trị viên mới có quyền hủy chỉ định CLS.');
+      }
+      if (
+        [ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatus.COMPLETED].includes(dto.status) &&
+        ![UserRole.TECHNICIAN, UserRole.DOCTOR, UserRole.ADMIN].includes(currentUser.role)
+      ) {
+        throw new ForbiddenError(
+          'Chỉ kỹ thuật viên, bác sĩ hoặc quản trị viên mới có quyền cập nhật kết quả/thực hiện CLS.',
+        );
+      }
+    }
+
     const order = await this.serviceOrderRepo.findOne({
       where: { id: orderId },
       relations: ['examination'],
@@ -276,6 +372,16 @@ export class ServiceOrdersService {
     if (dto.status === ServiceOrderStatus.CANCELLED) {
       if (order.status !== ServiceOrderStatus.ORDERED) {
         throw new BadRequestError('Chỉ được hủy chỉ định chưa thu tiền và chưa thực hiện.');
+      }
+      if (
+        order.examination &&
+        (order.examination.isLocked ||
+          order.examination.status === ExaminationStatus.COMPLETED ||
+          order.examination.status === ExaminationStatus.CANCELLED)
+      ) {
+        throw new BadRequestError(
+          'Phiếu khám đã khóa hoặc hủy. Không thể hủy chỉ định cận lâm sàng.',
+        );
       }
       await this.ensureInvoiceNotPaid(
         order.examination?.appointmentId,
@@ -352,16 +458,17 @@ export class ServiceOrdersService {
     // Đồng bộ chi phí
     const invoice = await this.syncEstimatedInvoice(dto.examinationId);
     if (!invoice) throw new BadRequestError('Không thể lập hóa đơn cho khoản thu CLS.');
-    invoice.prepaidAmount =
-      Number(invoice.prepaidAmount || 0) + saved.reduce((sum, order) => sum + Number(order.fee), 0);
-    if (invoice.prepaidAmount > invoice.totalAmount) {
+    const paidTotalCents = saved.reduce((sum, order) => sum + moneyInCents(order.fee), 0);
+    const newPrepaidCents = moneyInCents(invoice.prepaidAmount || 0) + paidTotalCents;
+    if (newPrepaidCents > moneyInCents(invoice.totalAmount)) {
       throw new BadRequestError('Tiền thu trước vượt quá tổng hóa đơn sau giảm trừ.');
     }
+    invoice.prepaidAmount = newPrepaidCents / 100;
     await this.invoiceRepo.save(invoice);
 
     return {
       paidOrders: saved,
-      paidTotal: saved.reduce((sum, o) => sum + Number(o.fee), 0),
+      paidTotal: paidTotalCents / 100,
       invoice,
     };
   }
@@ -384,6 +491,16 @@ export class ServiceOrdersService {
     }
 
     const examination = await this.examRepo.findOne({ where: { id: order.examinationId } });
+    if (
+      examination &&
+      (examination.isLocked ||
+        examination.status === ExaminationStatus.COMPLETED ||
+        examination.status === ExaminationStatus.CANCELLED)
+    ) {
+      throw new BadRequestError(
+        'Phiếu khám đã khóa hoặc hủy. Không thể hủy chỉ định cận lâm sàng.',
+      );
+    }
     await this.ensureInvoiceNotPaid(
       examination?.appointmentId,
       'Hóa đơn đã thanh toán. Không thể hủy chỉ định cận lâm sàng.',
@@ -407,55 +524,93 @@ export class ServiceOrdersService {
    * Tối ưu hóa: Sử dụng JOIN 1 lần (leftJoinAndSelect) để loại bỏ hoàn toàn N+1 query.
    */
   async getTechnicianQueue(query: TechnicianQueueQueryDto) {
-    const qb = this.serviceOrderRepo
+    const baseQb = this.serviceOrderRepo
       .createQueryBuilder('order')
-      .leftJoinAndSelect('order.service', 'service')
-      .leftJoinAndSelect('order.examination', 'examination')
-      .leftJoinAndSelect('examination.patient', 'patient')
-      .leftJoinAndSelect('examination.doctor', 'doctor')
-      .leftJoinAndSelect('doctor.user', 'doctorUser');
+      .leftJoin('order.examination', 'examination')
+      .leftJoin('examination.patient', 'patient');
 
     // Lọc theo trạng thái (mặc định lấy PAID và ORDERED đang chờ thực hiện)
     if (query.status) {
-      qb.andWhere('order.status = :status', { status: query.status });
+      baseQb.andWhere('order.status = :status', { status: query.status });
     } else {
-      qb.andWhere('order.status IN (:...statuses)', {
+      baseQb.andWhere('order.status IN (:...statuses)', {
         statuses: [ServiceOrderStatus.PAID, ServiceOrderStatus.ORDERED],
       });
     }
 
     // Lọc theo loại dịch vụ (Xét nghiệm máu, Siêu âm, X-quang, Nội soi, v.v.)
     if (query.serviceType) {
-      qb.andWhere('order.serviceType = :serviceType', { serviceType: query.serviceType });
+      baseQb.andWhere('order.serviceType = :serviceType', { serviceType: query.serviceType });
     }
 
-    // Lọc theo ngày
+    // Lọc theo ngày (theo múi giờ phòng khám Asia/Ho_Chi_Minh +07:00)
     if (query.date) {
-      qb.andWhere(
-        "order.createdAt >= :date::date AND order.createdAt < :date::date + INTERVAL '1 day'",
-        { date: query.date },
-      );
+      const dateStart = new Date(`${query.date}T00:00:00+07:00`);
+      if (!Number.isFinite(dateStart.getTime())) {
+        throw new BadRequestError('Ngày lọc không hợp lệ (định dạng YYYY-MM-DD)');
+      }
+      const dateEnd = new Date(dateStart.getTime() + 24 * 60 * 60 * 1000);
+      baseQb.andWhere('order.createdAt >= :dateStart AND order.createdAt < :dateEnd', {
+        dateStart,
+        dateEnd,
+      });
     }
 
     // Tìm kiếm theo tên bệnh nhân, SĐT, mã bệnh nhân hoặc mã chỉ định
     if (query.search) {
-      qb.andWhere(
-        '(LOWER(patient.fullName) LIKE LOWER(:search) OR patient.phone LIKE :search OR LOWER(order.orderNumber) LIKE LOWER(:search) OR LOWER(order.serviceName) LIKE LOWER(:search))',
-        { search: `%${query.search}%` },
+      baseQb.andWhere(
+        "(LOWER(patient.fullName) LIKE LOWER(:search) ESCAPE '\\' OR patient.phone LIKE :search ESCAPE '\\' OR LOWER(order.orderNumber) LIKE LOWER(:search) ESCAPE '\\' OR LOWER(order.serviceName) LIKE LOWER(:search) ESCAPE '\\')",
+        { search: `%${escapeLike(query.search)}%` },
       );
     }
 
-    // Sắp xếp ưu tiên: PAID lên trước (đã thanh toán thu tiền), sau đó ORDERED, theo thời gian tạo
-    qb.orderBy(
-      `CASE WHEN order.status = '${ServiceOrderStatus.PAID}' THEN 1 WHEN order.status = '${ServiceOrderStatus.ORDERED}' THEN 2 ELSE 3 END`,
-      'ASC',
-    ).addOrderBy('order.createdAt', 'ASC');
-
     const page = query.page || 1;
     const limit = query.limit || 50;
-    qb.skip((page - 1) * limit).take(limit);
+    const total = await baseQb.getCount();
 
-    const [items, total] = await qb.getManyAndCount();
+    let items: ServiceOrder[] = [];
+    if (total > 0) {
+      // Two-step pagination: tách query lấy ID theo thứ tự ưu tiên rồi load relations để tránh lỗi TypeORM
+      // '"CASE WHEN order" alias was not found' khi kết hợp orderBy(CASE...) với skip/take.
+      const priorityRankExpr =
+        `CASE ` +
+        `WHEN order.status = :paidStatus THEN 1 ` +
+        `WHEN order.status = :inProgressStatus THEN 2 ` +
+        `WHEN order.status = :orderedStatus THEN 3 ` +
+        `ELSE 4 END`;
+
+      const rawRows = await baseQb
+        .clone()
+        .select('order.id', 'id')
+        .addSelect(priorityRankExpr, 'priority_rank')
+        .setParameter('paidStatus', ServiceOrderStatus.PAID)
+        .setParameter('inProgressStatus', ServiceOrderStatus.IN_PROGRESS)
+        .setParameter('orderedStatus', ServiceOrderStatus.ORDERED)
+        .orderBy('priority_rank', 'ASC')
+        .addOrderBy('order.createdAt', 'ASC')
+        .addOrderBy('order.id', 'ASC')
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .getRawMany<{ id: string }>();
+
+      const orderedIds = rawRows.map((row) => row.id);
+      if (orderedIds.length > 0) {
+        const loaded = await this.serviceOrderRepo
+          .createQueryBuilder('order')
+          .leftJoinAndSelect('order.service', 'service')
+          .leftJoinAndSelect('order.examination', 'examination')
+          .leftJoinAndSelect('examination.patient', 'patient')
+          .leftJoinAndSelect('examination.doctor', 'doctor')
+          .leftJoinAndSelect('doctor.user', 'doctorUser')
+          .where('order.id IN (:...orderedIds)', { orderedIds })
+          .getMany();
+
+        const byId = new Map(loaded.map((order) => [order.id, order]));
+        items = orderedIds
+          .map((id) => byId.get(id))
+          .filter((order): order is ServiceOrder => Boolean(order));
+      }
+    }
 
     const formattedQueue = items.map((order) => {
       const patient = order.examination?.patient;
@@ -534,8 +689,8 @@ export class ServiceOrdersService {
     if (!order) {
       throw new NotFoundError('Chỉ định cận lâm sàng');
     }
-    if (order.status === ServiceOrderStatus.CANCELLED) {
-      throw new BadRequestError('Không thể nhập kết quả cho chỉ định đã hủy.');
+    if (![ServiceOrderStatus.PAID, ServiceOrderStatus.IN_PROGRESS].includes(order.status)) {
+      throw new BadRequestError('Chỉ được nhập kết quả cho chỉ định đã thanh toán, chưa hoàn tất.');
     }
 
     // Cập nhật dữ liệu kết quả chi tiết
@@ -677,9 +832,10 @@ export class ServiceOrdersService {
       where: { examinationId },
     });
 
-    const totalServiceFee = activeOrders
-      .filter((o) => o.status !== ServiceOrderStatus.CANCELLED)
-      .reduce((sum, o) => sum + Number(o.fee), 0);
+    const totalServiceFee =
+      activeOrders
+        .filter((o) => o.status !== ServiceOrderStatus.CANCELLED)
+        .reduce((sum, o) => sum + moneyInCents(o.fee), 0) / 100;
 
     // Lấy phí khám cơ bản của Bác sĩ
     let consultationFee = 200000;
@@ -698,21 +854,29 @@ export class ServiceOrdersService {
     });
 
     if (!invoice) {
-      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+      const dateStr = clinicDate().replace(/-/g, '');
+      const random = randomBytes(4).toString('hex').toUpperCase();
       const invoiceNumber = `HD-${dateStr}-${random}`;
+
+      const amounts = calculateInvoiceAmounts({
+        consultationFee,
+        serviceFee: totalServiceFee,
+        medicineFee: 0,
+        insuranceCovered: 0,
+        discountAmount: 0,
+      });
 
       invoice = this.invoiceRepo.create({
         invoiceNumber,
         appointmentId,
         examinationId: examination.id,
         patientId: examination.patientId || examination.appointment?.patientId,
-        consultationFee,
-        serviceFee: totalServiceFee,
+        consultationFee: amounts.consultationFee,
+        serviceFee: amounts.serviceFee,
         medicineFee: 0,
         insuranceCovered: 0,
         discountAmount: 0,
-        totalAmount: consultationFee + totalServiceFee,
+        totalAmount: amounts.totalAmount,
         status: InvoiceStatus.PENDING,
         notes: 'Hóa đơn tạm tính tự động đồng bộ từ phòng khám & chỉ định CLS',
       });

@@ -9,6 +9,7 @@ import { authMiddleware } from '../../middlewares/auth.middleware';
 import { roleGuard } from '../../middlewares/roleGuard.middleware';
 import { validate } from '../../middlewares/validate.middleware';
 import {
+  createDoctorSchema,
   updateDoctorProfileSchema,
   createDoctorScheduleSchema,
   bulkCreateDoctorScheduleSchema,
@@ -46,14 +47,23 @@ router.get('/:id/schedules', validate(availableSlotsQuerySchema, 'query'), (req,
 router.get('/:id', (req, res) => controller.findById(req, res));
 
 // ============================================================
-// PROTECTED ROUTES (Dành cho Bác sĩ và Admin)
+// PROTECTED ROUTES (Dành cho Bác sĩ, Admin và Manager)
 // ============================================================
+
+// POST /doctors - Tạo tài khoản & hồ sơ bác sĩ mới (Admin/Manager)
+router.post(
+  '/',
+  authMiddleware,
+  roleGuard(UserRole.ADMIN, UserRole.MANAGER),
+  validate(createDoctorSchema),
+  (req, res) => controller.create(req, res),
+);
 
 // POST /doctors/schedules - Đăng ký một khung giờ (Slot) làm việc
 router.post(
   '/schedules',
   authMiddleware,
-  roleGuard(UserRole.DOCTOR, UserRole.ADMIN),
+  roleGuard(UserRole.DOCTOR, UserRole.ADMIN, UserRole.MANAGER),
   validate(createDoctorScheduleSchema),
   (req, res) => controller.createSchedule(req, res),
 );
@@ -62,7 +72,7 @@ router.post(
 router.post(
   '/schedules/bulk',
   authMiddleware,
-  roleGuard(UserRole.DOCTOR, UserRole.ADMIN),
+  roleGuard(UserRole.DOCTOR, UserRole.ADMIN, UserRole.MANAGER),
   validate(bulkCreateDoctorScheduleSchema),
   (req, res) => controller.bulkCreateSchedule(req, res),
 );
@@ -71,7 +81,7 @@ router.post(
 router.patch(
   '/:id',
   authMiddleware,
-  roleGuard(UserRole.DOCTOR, UserRole.ADMIN),
+  roleGuard(UserRole.DOCTOR, UserRole.ADMIN, UserRole.MANAGER),
   validate(updateDoctorProfileSchema),
   (req, res) => controller.update(req, res),
 );
@@ -80,7 +90,7 @@ router.patch(
 router.delete(
   '/schedules/:scheduleId',
   authMiddleware,
-  roleGuard(UserRole.DOCTOR, UserRole.ADMIN),
+  roleGuard(UserRole.DOCTOR, UserRole.ADMIN, UserRole.MANAGER),
   (req, res) => controller.deleteSchedule(req, res),
 );
 

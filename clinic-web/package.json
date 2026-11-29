@@ -1,8 +1,8 @@
 {
-  "name": "medicare-clinic-web",
+  "name": "antam-clinic-web",
   "version": "1.0.0",
   "private": true,
-  "description": "MediCare static frontend and browser regression checks",
+  "description": "AnTâm Clinic static frontend and browser regression checks",
   "scripts": {
     "start": "node server.cjs",
     "test:auth": "node tests/auth.test.cjs",

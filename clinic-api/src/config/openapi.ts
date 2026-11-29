@@ -104,7 +104,13 @@ const namedValues: Record<string, unknown> = {
 function sample(schema: Schema, key = ''): unknown {
   if (schema.default !== undefined) return schema.default;
   if (schema.enum) return schema.enum[0];
-  if (schema.anyOf) return sample(schema.anyOf[0], key);
+  if (schema.anyOf) {
+    const branch =
+      schema.anyOf.find((item) => !item.not && item.type !== 'null') ||
+      schema.anyOf.find((item) => !item.not) ||
+      schema.anyOf[0];
+    return sample(branch, key);
+  }
   if (schema.allOf) return Object.assign({}, ...schema.allOf.map((item) => sample(item, key)));
   if (schema.type === 'object')
     return Object.fromEntries(
@@ -196,7 +202,7 @@ export function buildOpenApi(): Record<string, unknown> {
         },
         'text/plain': {
           schema: { type: 'string' },
-          example: 'MEDICARE\nHD-DEMO\nTong cong: 360.000 VND\nPAID',
+          example: 'ANTÂM CLINIC\nHD-DEMO\nTong cong: 360.000 VND\nPAID',
         },
       };
     if (path.endsWith('/events'))
@@ -259,7 +265,7 @@ export function buildOpenApi(): Record<string, unknown> {
             'application/json': {
               example: {
                 status: 'ok',
-                service: 'MediCare Clinic API',
+                service: 'AnTâm Clinic API',
                 version: '1.0.0',
                 timestamp: '2026-09-17T02:00:00.000Z',
                 environment: 'development',
@@ -273,7 +279,7 @@ export function buildOpenApi(): Record<string, unknown> {
   return {
     openapi: '3.0.3',
     info: {
-      title: 'MediCare Clinic API',
+      title: 'AnTâm Clinic API',
       version: '1.1.0',
       description:
         'Tai lieu sinh tu cac route va schema Zod. Tien te VND; ngay bao cao theo Asia/Ho_Chi_Minh. Hoa don in la phieu noi bo, chua tich hop chu ky so / co quan thue.',

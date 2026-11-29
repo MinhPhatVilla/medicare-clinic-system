@@ -7,6 +7,7 @@ import { Request, Response } from 'express';
 import { DoctorsService } from './doctors.service';
 import { ApiResponse } from '../../utils/ApiResponse';
 import type {
+  CreateDoctorDto,
   UpdateDoctorProfileDto,
   CreateDoctorScheduleDto,
   BulkCreateDoctorScheduleDto,
@@ -52,6 +53,23 @@ export class DoctorsController {
   async findAll(req: Request, res: Response): Promise<void> {
     const result = await doctorsService.findAll(req.query as any);
     ApiResponse.success(res, result.data, 'Lấy danh sách bác sĩ thành công', 200, result.meta);
+  }
+
+  /**
+   * @swagger
+   * /doctors:
+   *   post:
+   *     summary: Tạo mới tài khoản và hồ sơ bác sĩ (Admin/Manager)
+   *     tags: [Doctors]
+   *     security:
+   *       - BearerAuth: []
+   *     responses:
+   *       201:
+   *         description: Tạo hồ sơ bác sĩ thành công
+   */
+  async create(req: Request, res: Response): Promise<void> {
+    const doctor = await doctorsService.create(req.body as CreateDoctorDto);
+    ApiResponse.created(res, doctor, 'Tạo hồ sơ bác sĩ thành công');
   }
 
   /**

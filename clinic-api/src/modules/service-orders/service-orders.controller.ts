@@ -27,11 +27,27 @@ export class ServiceOrdersController {
   };
 
   /**
-   * POST /api/v1/service-orders/catalog - Tạo mới dịch vụ vào danh mục (Admin)
+   * POST /api/v1/service-orders/catalog - Tạo mới dịch vụ vào danh mục (Admin/Manager)
    */
   createCatalogService = async (req: Request, res: Response) => {
     const service = await this.serviceOrdersService.createCatalogService(req.body);
     ApiResponse.created(res, service, 'Thêm dịch vụ vào danh mục thành công');
+  };
+
+  /**
+   * PATCH /api/v1/service-orders/catalog/:id - Cập nhật dịch vụ trong danh mục (Admin/Manager)
+   */
+  updateCatalogService = async (req: Request, res: Response) => {
+    const updated = await this.serviceOrdersService.updateCatalogService(req.params.id, req.body);
+    ApiResponse.success(res, updated, 'Cập nhật dịch vụ kỹ thuật thành công');
+  };
+
+  /**
+   * DELETE /api/v1/service-orders/catalog/:id - Vô hiệu hóa dịch vụ trong danh mục (Admin/Manager)
+   */
+  deleteCatalogService = async (req: Request, res: Response) => {
+    const disabled = await this.serviceOrdersService.deleteCatalogService(req.params.id);
+    ApiResponse.success(res, disabled, 'Vô hiệu hóa dịch vụ kỹ thuật thành công');
   };
 
   // ============================================================
@@ -74,7 +90,7 @@ export class ServiceOrdersController {
    */
   updateOrderStatus = async (req: Request, res: Response) => {
     const { id } = req.params;
-    const updated = await this.serviceOrdersService.updateOrderStatus(id, req.body);
+    const updated = await this.serviceOrdersService.updateOrderStatus(id, req.body, req.user);
     ApiResponse.success(res, updated, 'Cập nhật trạng thái chỉ định cận lâm sàng thành công');
   };
 
