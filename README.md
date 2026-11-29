@@ -1,172 +1,183 @@
-# 🏥 MediCare - Hệ Thống Quản Lý Đặt Lịch & Quy Trình Khám Bệnh
+# AnTâm Clinic — Hệ Thống Quản Lý Đặt Lịch & Quy Trình Khám Bệnh
 
-[![CI - MediCare Monorepo](https://github.com/ptit-team/medicare-system/actions/workflows/ci.yml/badge.svg)](https://github.com/ptit-team/medicare-system/actions/workflows/ci.yml)
+[![CI - AnTâm Clinic Monorepo](https://github.com/MinhPhatVilla/medicare-clinic-system/actions/workflows/ci.yml/badge.svg)](https://github.com/MinhPhatVilla/medicare-clinic-system/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-18.x%20%7C%2020.x-339933?logo=node.js)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-20.x%20%7C%2022.x-339933?logo=node.js)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript)](https://www.typescriptlang.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16.x-4169E1?logo=postgresql)](https://www.postgresql.org/)
-[![Docker](https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker)](https://www.docker.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%7C%20Supabase-4169E1?logo=postgresql)](https://www.postgresql.org/)
+[![Swagger OpenAPI](https://img.shields.io/badge/OpenAPI-3.0.3%20(84%20ops)-85EA2D?logo=swagger)](http://localhost:3000/api-docs)
+
+> **Đồ án môn học:** Phân tích và Thiết kế Hệ thống Thông tin — Học viện Công nghệ Bưu chính Viễn thông (PTIT)  
+> **Đề tài 41:** Hệ thống đặt lịch khám tại phòng khám (*Hồ sơ bệnh nhân, bác sĩ, lịch khám, phiếu khám, hóa đơn — Luồng đặt lịch, khám, chỉ định và thanh toán*)  
+> **Giảng viên hướng dẫn:** Nguyễn Thị Bích Nguyên
 
 ---
 
-## 📌 1. Giới Thiệu Tổng Quan (Overview)
+## 1. Giới Thiệu Tổng Quan
 
-**MediCare** là giải pháp phần mềm toàn diện phục vụ quản lý quy trình khám chữa bệnh tại các phòng khám đa khoa và chuyên khoa tư nhân. Hệ thống được xây dựng nhằm giải quyết bài toán quá tải tiếp đón, tối ưu hóa điều phối lịch hẹn bác sĩ, số hóa bệnh án và minh bạch hóa quy trình thanh toán viện phí.
+**AnTâm Clinic** là hệ thống phần mềm quản lý toàn diện quy trình khám chữa bệnh ngoại trú tại phòng khám đa khoa, kết nối **100% API thật** với **PostgreSQL (Supabase / Docker)** — không dùng dữ liệu mô phỏng (`MOCK_DATA`). Hệ thống giải quyết trọn vẹn 4 luồng nghiệp vụ trọng tâm (**Đặt lịch → Tiếp nhận → Khám & Chỉ định/Kê đơn → Thanh toán, Phát thuốc & Xuất viện**) với đầy đủ **7 không gian làm việc theo vai trò**:
 
-### 🌟 Tính Năng Cốt Lõi
-- **Cổng Bệnh nhân (Patient Portal):** Tra cứu chuyên khoa, tìm kiếm bác sĩ theo khung giờ, đặt lịch khám trực tuyến, theo dõi trạng thái tiếp nhận và hồ sơ sức khỏe cá nhân.
-- **Phân hệ Tiếp tân (Receptionist Desk):** Check-in tiếp đón bệnh nhân tại quầy, cấp số thứ tự tự động, phân luồng vào phòng khám, tạo phiếu khám và thu phí dịch vụ.
-- **Bàn làm việc Bác sĩ (Doctor Station):** Xem danh sách hàng đợi khám theo thời gian thực, nhập thông tin chẩn đoán ICD, kê đơn thuốc và chỉ định cận lâm sàng.
-- **Bảng điều khiển Quản trị (Admin Dashboard):** Quản lý danh mục chuyên khoa, lịch làm việc bác sĩ, dịch vụ khám, thống kê doanh thu và lưu lượng khám bệnh theo biểu đồ trực quan.
+- **Bệnh nhân (`PATIENT`):** Xem đội ngũ bác sĩ thật theo chuyên khoa, đặt lịch khám 4 bước theo slot còn chỗ, dời lịch, hủy lịch, nhận phiếu khám điện tử có mã QR, quản lý hồ sơ sức khỏe cá nhân, xem kết quả khám/đơn thuốc và tải hóa đơn PDF Unicode.
+- **Lễ tân (`RECEPTIONIST`):** Tra cứu lịch hẹn trong ngày theo mã phiếu/SĐT, check-in cấp số thứ tự (STT) tự động và khởi tạo phiếu khám chờ, tiếp nhận bệnh nhân vãng lai (`walk-in`), quản lý/tra cứu hồ sơ bệnh nhân.
+- **Bác sĩ (`DOCTOR`):** Hàng đợi khám theo STT, mở/quản lý ca trực tự chia slot (`30 phút`), bắt đầu khám, lưu nháp sinh hiệu + tự tính BMI lên DB, chỉ định cận lâm sàng (CLS) từ danh mục niêm yết, xem kết quả CLS có cảnh báo chỉ số bất thường, kê đơn thuốc liều 4 buổi kèm mã ICD-10, hoàn tất & khóa hồ sơ bệnh án (`isLocked`).
+- **Kỹ thuật viên CLS (`TECHNICIAN`):** Theo dõi hàng đợi chỉ định xét nghiệm/CĐHA ưu tiên ca đã thu phí, nhập chỉ số đo lường, khoảng tham chiếu và kết luận.
+- **Thu ngân (`CASHIER`):** Tra cứu hóa đơn, thu trước phí CLS (`prepaidAmount`), áp BHYT/giảm giá, quyết toán (`CASH`, `VIET_QR`, `POS_CARD`) chống thu trùng, xuất hóa đơn **PDF tiếng Việt Unicode** & **bản in nhiệt 42 ký tự**, xác nhận xuất viện (`discharge`).
+- **Dược sĩ Nhà thuốc (`PHARMACIST`):** Theo dõi hàng đợi đơn thuốc đã thanh toán cập nhật **thời gian thực qua SSE** (`/api/v1/invoices/pharmacy/events`) và xử lý quy trình phát thuốc tuần tự (`READY_TO_PREPARE → PREPARING → READY_TO_DISPENSE → DISPENSED`).
+- **Quản trị / Quản lý (`ADMIN` / `MANAGER`):** Bảng điều khiển thống kê từ giao dịch thật (doanh thu, lượt khám, hiệu suất bác sĩ, top 5 chẩn đoán ICD-10, top thuốc đã phát) và quản trị danh mục Bác sĩ, Dịch vụ CLS, Kho thuốc.
 
 ---
 
-## 🏗️ 2. Sơ Đồ Cấu Trúc Monorepo (Repository Structure)
-
-Dự án được tổ chức theo tiêu chuẩn **Monorepo & Microservices / Modular Architecture**, hỗ trợ quản lý tập trung mã nguồn, chia sẻ thư viện và triển khai linh hoạt:
+## 2. Cấu Trúc Dự Án
 
 ```plaintext
 medicare-clinic-system/
-│
-├── .github/
-│   └── workflows/
-│       └── ci.yml                 # GitHub Actions CI (tự động Lint & Build khi PR/push main)
-│
-├── apps/                          # [Monorepo Apps] Các ứng dụng Frontend & Mobile Client
-│   ├── web/                       # (Dự kiến) Next.js Web Portal cho bệnh nhân & quản trị
-│   └── mobile/                    # (Dự kiến) Flutter App đặt lịch khám trên iOS/Android
-│
-├── services/                      # [Microservices] Các backend service độc lập
-│   ├── api-gateway/               # (Dự kiến) Entry point điều hướng routing, rate limiting
-│   ├── auth-service/              # (Dự kiến) Xác thực & phân quyền JWT
-│   └── appointment-service/       # (Dự kiến) Quản lý đặt lịch và phân bổ ca khám
-│
-├── packages/                      # [Shared Libraries] Thư viện và module dùng chung
-│   ├── common/                    # Kiểu dữ liệu, constants, mã lỗi dùng chung
-│   ├── types/                     # TypeScript Interfaces & DTOs
-│   └── eslint-config/             # Cấu hình linter chuẩn toàn hệ thống
-│
-├── infrastructure/                # [Hạ tầng & Triển khai]
-│   └── docker/
-│       ├── docker-compose.infra.yml # Cấu hình container Database & Caching
-│       └── init-scripts/          # Scripts SQL khởi tạo schema & UUID extension
-│           └── init.sql
-│
-├── docs/                          # [Tài liệu dự án]
-│   └── architecture.md            # Tài liệu đặc tả kiến trúc hệ thống
-│
-├── clinic-api/                    # [Backend Service Hiện Hành - Express + TS + TypeORM]
+├── .github/workflows/ci.yml                 # GitHub Actions CI (Lint & Build clinic-api)
+├── clinic-api/                              # Backend REST API (Express + TypeScript + TypeORM + Zod)
+│   ├── docs/
+│   │   ├── invoices.md                      # Đặc tả quyết toán, nhà thuốc SSE, xuất viện & in PDF/nhiệt
+│   │   └── supabase.md                      # Hướng dẫn kết nối PostgreSQL Supabase (Session Pooler + TLS)
+│   ├── scripts/check-database.cjs           # Kiểm tra kết nối DB an toàn (SELECT 1)
 │   ├── src/
-│   │   ├── config/                # Cấu hình DataSource, Environment, Logger
-│   │   ├── database/
-│   │   │   ├── entities/          # 6 TypeORM Entities (User, Patient, Doctor, Appointment, ...)
-│   │   │   ├── migrations/        # TypeORM Migrations
-│   │   │   └── seeds/             # Dữ liệu mẫu khởi tạo hệ thống
-│   │   ├── exceptions/            # Bộ xử lý ngoại lệ tập trung (Global Exception Filter)
-│   │   ├── middlewares/           # Auth, Error Handler, Logging, Request Validator
-│   │   ├── modules/               # Modular Architecture (Auth, Patients, Doctors, Appointments, ...)
-│   │   │   └── [feature]/
-│   │   │       ├── controller.ts
-│   │   │       ├── service.ts
-│   │   │       └── routes.ts
-│   │   └── utils/                 # ApiResponse, Token, Password helpers
-│   ├── .env.example
-│   ├── tsconfig.json
-│   └── package.json
-│
-├── clinic-web/                    # [Frontend Client Hiện Hành - SPA]
-│   ├── css/                       # Hệ thống CSS Glassmorphism hiện đại
-│   ├── js/                        # Luồng nghiệp vụ JavaScript SPA tương tác
-│   ├── index.html                 # Giao diện đặt lịch và Dashboard 4 vai trò
-│   └── Bao Cao Do An CNPM.docx    # Báo cáo đồ án phân tích thiết kế hệ thống
-│
-├── .editorconfig                  # Quy chuẩn format editor thống nhất (TS, JS, Dart, HTML, CSS)
-├── .prettierrc                    # Cấu hình Prettier code formatting
-├── .gitignore                     # Bỏ qua node_modules, build output, secret keys
-├── docker-compose.yml             # Khởi chạy toàn bộ hạ tầng CSDL bằng 1 lệnh duy nhất
-├── LICENSE                        # Giấy phép phần mềm MIT License
-├── package.json                   # Root package.json quản lý workspaces
-└── README.md                      # Tài liệu hướng dẫn dự án chuẩn
+│   │   ├── config/                          # env.ts (Zod), database.ts, openapi.ts (84 operations), swagger.ts
+│   │   ├── exceptions/                      # AppError, GlobalErrorHandler
+│   │   ├── middlewares/                     # auth (JWT + token_version), roleGuard, recordAccess, validate
+│   │   ├── migrations/                      # 4 TypeORM Migrations (Schema, Payment, Reporting, TokenVersion)
+│   │   ├── models/                          # 12 TypeORM Entities khớp chuẩn ERD
+│   │   ├── modules/                         # 10 modules: auth, patients, doctors, appointments, reception,
+│   │   │                                    # examinations, service-orders, prescriptions, invoices, dashboard
+│   │   ├── seeds/seed.ts                    # Seed idempotent: 13 tài khoản, 6 bác sĩ, 384+ slot, 12 CLS, 8 thuốc
+│   │   └── utils/                           # ApiResponse, pagination, phone, transformers, validation
+│   ├── tests/                               # 55/55 tests (embedded-postgres): system, invoices, admin, tier5
+│   └── .env.example
+├── clinic-web/                              # Frontend SPA thuần (HTML5 + CSS3 Deep Teal + JS ES6 modular)
+│   ├── assets/                              # Ảnh tư vấn & font Be Vietnam Pro cục bộ
+│   ├── css/                                 # fonts.css, style.css (Design System AnTâm Clinic)
+│   ├── js/                                  # api.js, auth.js, app.js, ui.js, dialogs.js,
+│   │                                        # views.js, clinical-views.js, operations-views.js, vendor/
+│   ├── tests/                               # Bộ kiểm thử Playwright & Accessibility
+│   ├── index.html
+│   └── server.cjs                           # Static server cục bộ tại http://127.0.0.1:5500
+├── docs/
+│   ├── architecture.md                      # Tổng quan kiến trúc hệ thống
+│   └── diagrams/                            # 9 sơ đồ UML 2.x & ERD (Visual Paradigm Online) + 10 ảnh chụp thực tế
+├── infrastructure/docker/                   # Docker Compose & init.sql cho PostgreSQL 16 cục bộ
+├── Bao_Cao_Do_An_AnTam_Clinic_DeTai41.docx  # Báo cáo đồ án chính thức (54 trang, chuẩn mẫu PTIT)
+├── docker-compose.yml                       # Khởi chạy PostgreSQL 16 + pgAdmin 4 cục bộ
+├── LICENSE                                  # MIT License
+└── package.json                             # Root scripts
 ```
 
 ---
 
-## ⚙️ 3. Yêu Cầu Môi Trường (Prerequisites)
+## 3. Bộ Sơ Đồ Thiết Kế & Báo Cáo Đồ Án
 
-Trước khi cài đặt và khởi chạy hệ thống, đảm bảo môi trường phát triển của bạn đã cài đặt các công cụ sau:
-
-- **Node.js**: Phiên bản `18.x` hoặc `20.x LTS` ([Tải tại đây](https://nodejs.org/))
-- **NPM**: Phiên bản `9.x` trở lên (đi kèm với Node.js)
-- **Docker Desktop**: Hỗ trợ Docker Compose v2 ([Tải tại đây](https://www.docker.com/products/docker-desktop/))
-- **Git**: Quản lý phiên bản mã nguồn ([Tải tại đây](https://git-scm.com/))
-- *(Tùy chọn)* **Flutter SDK**: Phiên bản `>= 3.19` (nếu phát triển ứng dụng di động)
+- **Báo cáo chính thức (54 trang, chuẩn mẫu PTIT):** [`Bao_Cao_Do_An_AnTam_Clinic_DeTai41.docx`](Bao_Cao_Do_An_AnTam_Clinic_DeTai41.docx)
+- **9 sơ đồ UML 2.x & ERD** dựng trên **Visual Paradigm Online** tại [`docs/diagrams/`](docs/diagrams/):
+  1. `01_use_case_tong_quat.png` — Sơ đồ Use Case tổng quát (đủ tác nhân & `<<include>>` / `<<extend>>`)
+  2. `02_state_appointment.png` — Sơ đồ Trạng thái Lịch hẹn (`Appointment`)
+  3. `03_state_invoice.png` — Sơ đồ Trạng thái Hóa đơn (`Invoice`)
+  4. `04_sequence_dat_lich.png` — Sơ đồ Tuần tự Đặt lịch
+  5. `05_sequence_kham_cls_thanh_toan.png` — Sơ đồ Tuần tự Khám, Chỉ định & Thanh toán
+  6. `06_activity_dat_lich.png` — Sơ đồ Hoạt động Đặt lịch
+  7. `07_activity_kham_cls_thanh_toan.png` — Sơ đồ Hoạt động Khám, Chỉ định & Thanh toán
+  8. `08_class_diagram_12_lop.png` — Sơ đồ Lớp (12 lớp chuẩn UML 3 ngăn)
+  9. `09_erd_crows_foot_12_bang.png` — Sơ đồ ERD Crow's Foot (12 bảng PostgreSQL)
+- **Ảnh chụp màn hình thực tế 7 vai trò:** [`docs/diagrams/screenshots/`](docs/diagrams/screenshots/)
 
 ---
 
-## 🚀 4. Hướng Dẫn Cài Đặt & Khởi Chạy Local (Quickstart Guide)
+## 4. Yêu Cầu Môi Trường
 
-### Bước 1: Clone Repository
+- **Node.js:** `20.x` hoặc `22.x LTS` (khuyến nghị `22.13+` để chạy đủ bộ test PDF)
+- **NPM:** `10.x` trở lên
+- **PostgreSQL:** Kết nối **Supabase Cloud** (xem [`clinic-api/docs/supabase.md`](clinic-api/docs/supabase.md)) hoặc **Docker Desktop** để chạy PostgreSQL 16 cục bộ
+
+---
+
+## 5. Hướng Dẫn Cài Đặt & Khởi Chạy
+
+### Bước 1: Clone dự án
 ```bash
-git clone https://github.com/ptit-team/medicare-system.git
-cd medicare-system
+git clone https://github.com/MinhPhatVilla/medicare-clinic-system.git
+cd medicare-clinic-system
 ```
 
-### Bước 2: Khởi động Hạ tầng Cơ sở dữ liệu (PostgreSQL & pgAdmin)
-Tại thư mục gốc dự án, chỉ cần chạy 1 lệnh duy nhất:
-```bash
-# Khởi chạy PostgreSQL 16 và pgAdmin 4 dưới nền
-docker compose up -d
-```
+### Bước 2: Cấu hình Cơ sở dữ liệu & Biến môi trường
+- **Cách 1 — Dùng PostgreSQL cục bộ (Docker):**
+  ```bash
+  docker compose up -d
+  cd clinic-api
+  cp .env.example .env
+  ```
+- **Cách 2 — Dùng Supabase Cloud chung của nhóm:**
+  - Tạo `clinic-api/.env` dựa theo [`clinic-api/docs/supabase.md`](clinic-api/docs/supabase.md) (điền thông số Session Pooler & chứng chỉ CA, không commit `.env`).
 
-> **Thông tin kết nối mặc định:**
-> - **PostgreSQL**: `localhost:5432` | DB: `medicare_db` | User: `medicare_user` | Password: `medicare_pass_2024`
-> - **pgAdmin 4**: [http://localhost:5050](http://localhost:5050) | Email: `admin@medicare.local` | Password: `admin123`
-
-### Bước 3: Cài đặt biến môi trường Backend
-Di chuyển vào thư mục `clinic-api` và sao chép cấu hình từ file mẫu:
+### Bước 3: Cài đặt, Build, Migration & Khởi chạy Backend (`clinic-api`)
 ```bash
 cd clinic-api
-cp .env.example .env
-```
-*(Trên Windows PowerShell, bạn có thể dùng lệnh: `copy .env.example .env`)*
-
-### Bước 4: Cài đặt thư viện phụ thuộc & Khởi chạy Backend
-```bash
-# Cài đặt dependencies
 npm install
+npm run build
 
-# Khởi chạy máy chủ API ở chế độ phát triển (Development Mode)
-npm run dev
-```
-
-Máy chủ Backend sẽ tự động kết nối Database, đồng bộ bảng (auto-sync) và sẵn sàng tại:
-- **API Base URL**: `http://localhost:5000`
-- **Kiểm tra trạng thái (Healthcheck)**: `http://localhost:5000/api/v1/health`
-
-### Bước 5: Nạp dữ liệu mẫu (Seed Data)
-Để có sẵn dữ liệu quản trị viên, bác sĩ, bệnh nhân và lịch khám thử nghiệm:
-```bash
+# Chỉ cần chạy migration & seed khi khởi tạo DB mới (Supabase của nhóm đã có sẵn)
+npm run db:check
+npm run migration:run
 npm run seed
+
+# Khởi chạy Backend API
+npm start
+```
+- **Backend API:** `http://localhost:3000/api/v1`
+- **Health Check:** `http://localhost:3000/health`
+- **Swagger OpenAPI Docs (84 operations):** `http://localhost:3000/api-docs`
+
+### Bước 4: Khởi chạy Frontend (`clinic-web`)
+Mở một terminal mới tại thư mục gốc:
+```bash
+cd clinic-web
+npm start
+```
+- **Web AnTâm Clinic:** `http://127.0.0.1:5500` *(mở qua HTTP server, không mở trực tiếp bằng `file://` để bảo đảm CORS)*
+
+---
+
+## 6. Tài Khoản Test Mẫu (Seed Data)
+
+| Vai trò | Email | Mật khẩu | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| **Bệnh nhân** | `patient@medicare.vn` | `Patient@123` | Bệnh Nhân Phạm Tuấn (`BN-202412-0001`) |
+| **Lễ tân** | `receptionist@medicare.vn` | `Recept@123` | Tiếp Tân Trần Thu |
+| **Bác sĩ (6 chuyên khoa)** | `doctor.nguyen@medicare.vn` *(và `.le`, `.pham`, `.tran`, `.vo`, `.hoang`)* | `Doctor@123` | Đa khoa, Tim mạch, Nhi khoa, Xương khớp, Da liễu, Tai mũi họng |
+| **Kỹ thuật viên CLS** | `technician@medicare.vn` | `Tech@123` | Nhập kết quả xét nghiệm / CĐHA |
+| **Thu ngân** | `cashier@medicare.vn` | `Cashier@123` | Thu CLS, quyết toán, xuất PDF/nhiệt |
+| **Dược sĩ Nhà thuốc** | `pharmacist@medicare.vn` | `Pharma@123` | Hàng đợi SSE realtime & phát thuốc |
+| **Quản trị viên** | `admin@medicare.vn` | `Admin@123` | Toàn quyền + Dashboard + Quản lý danh mục |
+| **Quản lý** | `manager@medicare.vn` | `Manager@123` | Xem báo cáo thống kê Dashboard |
+
+---
+
+## 7. Kiểm Thử Chất Lượng
+
+```bash
+# Kiểm thử tự động Backend (55/55 tests trên embedded-postgres độc lập)
+cd clinic-api
+npm test
 ```
 
-### Bước 6: Khởi chạy Giao diện Frontend (clinic-web)
-Mở file `clinic-web/index.html` trực tiếp trên trình duyệt hoặc sử dụng extension Live Server (VS Code):
-- Hỗ trợ đầy đủ trải nghiệm 4 vai trò: Bệnh nhân, Tiếp tân, Bác sĩ và Quản trị viên.
+- **Backend (`clinic-api`):** `55/55` test tích hợp & bảo mật đối kháng PASS (gồm `system.test.cjs`, `invoices.test.cjs`, `m1-admin-catalog.test.cjs`, `tier5-adversarial.test.cjs`).
+- **Frontend (`clinic-web`):** Đã kiểm thử E2E trọn luồng 7 vai trò (`115/115` kịch bản Tiers 1–4 + `5/5` Tier 5 đối kháng, 0 lỗi console/API).
 
 ---
 
-## 📋 5. Bảng Phân Công Nhiệm Vụ Thành Viên (Team Assignment)
+## 8. Nhóm Thực Hiện (PTIT)
 
-| STT | Thành Viên | Vai Trò | Nhiệm Vụ Đảm Nhận | Trạng Thái |
-|:---:|:---|:---|:---|:---:|
-| 1 | **Nguyễn Văn A (Trưởng nhóm)** | Fullstack Lead / Kiến trúc | Thiết kế kiến trúc hệ thống, cấu hình Monorepo, thiết lập CI/CD pipeline, phát triển Authentication & Authorization module. | Hoàn thành |
-| 2 | **Trần Thị B** | Frontend Web Developer | Xây dựng giao diện Web SPA `clinic-web`, hệ thống Design System Glassmorphism, luồng đặt lịch khám cho bệnh nhân. | Hoàn thành |
-| 3 | **Lê Văn C** | Backend Developer | Xây dựng RESTful API (`clinic-api`), thiết kế cơ sở dữ liệu PostgreSQL (TypeORM), xử lý logic ca khám, phân bổ bác sĩ & kê đơn. | Hoàn thành |
-| 4 | **Phạm Minh D** | Mobile / UI-UX Developer | Thiết kế UI/UX trên Figma, phát triển nguyên mẫu ứng dụng di động Flutter (`apps/mobile`), kiểm thử giao diện người dùng. | Đang tiến hành |
-| 5 | **Hoàng Thị E** | DevOps & QA / Tester | Cấu hình Docker hạ tầng, viết tài liệu kiểm thử (Test Cases), soạn thảo Báo cáo phân tích thiết kế hệ thống thông tin. | Hoàn thành |
+| STT | Họ và Tên | MSSV | Lớp | Vai Trò & Phạm Vi Chính |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | **Ngô Minh Phát** *(Trưởng nhóm)* | `N23DCCN044` | `D23CQCN01-N` | Phân tích hệ thống (Use Case, Class, ERD), thiết kế CSDL & Migrations, Auth/RBAC, hồ sơ Bệnh nhân, Bác sĩ/Lịch trực, Dashboard thống kê & tích hợp Supabase. |
+| 2 | **Nguyễn Văn Phúc Hiệp** | `N23DCAT024` | `D23CQAT01-N` | Phân tích Activity/Sequence đặt lịch, API Đặt/Dời/Hủy lịch & Tiếp nhận (Check-in STT, Walk-in), giao diện Bệnh nhân & Lễ tân. |
+| 3 | **Nguyễn Đức Ý** | `N22DCCN199` | `D22CQCNPM02-N` | Phân tích Activity/Sequence khám–chỉ định–thanh toán, API Phiếu khám, CLS, Kê đơn ICD-10, Hóa đơn/PDF/Nhà thuốc SSE, giao diện Bác sĩ, KTV, Thu ngân & Dược sĩ. |
 
 ---
 
-## 🔒 6. Giấy Phép (License)
+## 9. Giấy Phép
 
-Dự án được phát hành theo giấy phép **[MIT License](LICENSE)**. Toàn quyền sử dụng, sửa đổi và phân phối phục vụ mục đích học tập và nghiên cứu.
+Dự án được phát hành theo giấy phép **[MIT License](LICENSE)**, phục vụ mục đích học tập và nghiên cứu. Toàn bộ dữ liệu mẫu là dữ liệu giả lập.

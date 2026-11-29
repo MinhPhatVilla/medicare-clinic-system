@@ -1,4 +1,4 @@
-name: CI - MediCare Monorepo
+name: CI - AnTâm Clinic Monorepo
 
 on:
   push:
@@ -22,14 +22,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 22
           cache: 'npm'
           cache-dependency-path: clinic-api/package-lock.json
 
       - name: Install Dependencies
         run: |
           cd clinic-api
-          npm ci
+          npm ci --workspaces=false
 
       - name: Run Linter
         run: |
