@@ -37,23 +37,33 @@ export function renderReceptionistDashboard(state) {
   const waitingCheckIn = items.filter(a => ['PENDING', 'CONFIRMED'].includes(a.status)).length;
   const completedCount = items.filter(a => a.status === 'COMPLETED').length;
 
+  const statusOptions = [
+    ['PENDING', 'Chờ xác nhận'],
+    ['CONFIRMED', 'Đã xác nhận'],
+    ['CHECKED_IN', 'Đã tiếp nhận'],
+    ['IN_PROGRESS', 'Đang khám'],
+    ['COMPLETED', 'Đã hoàn tất'],
+    ['CANCELLED', 'Đã hủy'],
+    ['NO_SHOW', 'Vắng mặt'],
+  ];
+
   return /* HTML */ `${pageHeader(
     'QUẦY TIẾP NHẬN',
     'Tiếp nhận bệnh nhân',
-    `Ngày ${formatDate(filters.date || getClinicToday())} · Tra cứu lịch hẹn, check-in cấp STT và tiếp nhận vãng lai.`,
+    `Ngày ${formatDate(filters.date || getClinicToday())} · Tra cứu lịch hẹn, cấp số thứ tự và tiếp nhận khách đến trực tiếp.`,
     actionButton('Tiếp nhận vãng lai', 'open-walk-in-modal', { iconName: 'user-round-plus' }),
   )}
     <div class="stats-grid">
-      ${stat('Lịch hẹn tìm thấy', String(pagination.total || items.length), 'calendar-days')}
-      ${stat('Chờ check-in (trang)', String(waitingCheckIn), 'clock-3', 'amber')}
-      ${stat('Đã check-in / Đang khám', String(checkedInCount), 'user-round-check', 'blue')}
+      ${stat('Tổng lịch hẹn', String(pagination.total || items.length), 'calendar-days')}
+      ${stat('Chờ tiếp nhận', String(waitingCheckIn), 'clock-3', 'amber')}
+      ${stat('Đã tiếp nhận', String(checkedInCount), 'user-round-check', 'blue')}
       ${stat('Đã hoàn tất', String(completedCount), 'clipboard-check', 'green')}
     </div>
 
     <section class="surface check-in-section">
       <div>
-        <h2>Check-in nhanh bằng mã phiếu khám</h2>
-        <p class="muted small">Nhập mã PKB trên phiếu hẹn hoặc quét QR để cấp STT tức thì.</p>
+        <h2>Tiếp nhận nhanh bằng mã hẹn</h2>
+        <p class="muted">Nhập mã trên phiếu hẹn hoặc quét mã QR để cấp số thứ tự ngay.</p>
       </div>
       <form class="check-in-form" data-submit-action="quick-checkin">
         <label class="sr-only" for="quickCheckInInput">Mã lịch hẹn</label>
@@ -63,12 +73,12 @@ export function renderReceptionistDashboard(state) {
             id="quickCheckInInput"
             name="bookingCode"
             class="form-input"
-            placeholder="Nhập mã lịch hẹn (VD: PKB-...)"
+            placeholder="Nhập mã phiếu hẹn (VD: PKB-...)"
             autocomplete="off"
             required
           />
         </div>
-        <button class="btn btn-primary" type="submit">${icon('check')}<span>Check-in</span></button>
+        <button class="btn btn-primary" type="submit">${icon('check')}<span>Tiếp nhận</span></button>
       </form>
     </section>
 
@@ -83,11 +93,11 @@ export function renderReceptionistDashboard(state) {
 
       <div class="filter-bar">
         <div class="field">
-          <label for="recSearchQuery">Tìm theo mã PKB hoặc SĐT</label>
+          <label for="recSearchQuery">Tìm theo mã hẹn hoặc số điện thoại</label>
           <input
             id="recSearchQuery"
             class="form-input"
-            placeholder="Nhập SĐT hoặc mã PKB..."
+            placeholder="Nhập số điện thoại hoặc mã PKB..."
             value="${escapeHtml(filters.query)}"
             data-change-action="rec-filter-change"
             data-filter="query"
@@ -113,10 +123,10 @@ export function renderReceptionistDashboard(state) {
             data-filter="status"
           >
             <option value="">Tất cả trạng thái</option>
-            ${['PENDING', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'NO_SHOW']
+            ${statusOptions
               .map(
-                s =>
-                  `<option value="${s}" ${filters.status === s ? 'selected' : ''}>${escapeHtml(s)}</option>`,
+                ([code, label]) =>
+                  `<option value="${code}" ${filters.status === code ? 'selected' : ''}>${escapeHtml(label)}</option>`,
               )
               .join('')}
           </select>
@@ -186,7 +196,7 @@ export function renderReceptionistPatients(state) {
   return /* HTML */ `${pageHeader(
     'QUẢN LÝ BỆNH NHÂN',
     'Hồ sơ bệnh nhân',
-    'Tra cứu theo tên, SĐT, mã BN-, CCCD, BHYT hoặc tạo/cập nhật hồ sơ mới.',
+    'Tra cứu theo họ tên, số điện thoại, mã bệnh nhân, CCCD hoặc tạo hồ sơ mới.',
     actionButton('Thêm bệnh nhân mới', 'open-create-patient-modal', { iconName: 'user-plus' }),
   )}
     <div class="filter-bar">
@@ -195,7 +205,7 @@ export function renderReceptionistPatients(state) {
         <input
           id="recPatientSearch"
           class="form-input"
-          placeholder="Tên, SĐT, mã BN-..., CCCD..."
+          placeholder="Nhập họ tên, số điện thoại, mã BN- hoặc số CCCD..."
           value="${escapeHtml(rec.patientSearch)}"
           data-change-action="rec-patient-search"
         />
@@ -214,7 +224,7 @@ export function renderReceptionistPatients(state) {
           ? `<p class="muted">Đang tải hồ sơ bệnh nhân...</p>`
           : items.length
             ? table(
-                ['Mã BN / Họ tên', 'Liên hệ', 'Ngày sinh / Giới tính', 'CCCD / BHYT', 'Thao tác'],
+                ['Họ tên & Mã bệnh nhân', 'Điện thoại & Địa chỉ', 'Ngày sinh & Giới tính', 'CCCD & Bảo hiểm y tế', 'Thao tác'],
                 items
                   .map(
                     p => `<tr>
@@ -257,6 +267,25 @@ export function renderReceptionistPatients(state) {
    2. CASHIER WORKSPACE
    ============================================================ */
 
+const INVOICE_STATUS_OPTIONS = [
+  ['PENDING', 'Chờ thanh toán'],
+  ['PAID', 'Đã thanh toán'],
+  ['PARTIALLY_PAID', 'Thanh toán một phần'],
+  ['CANCELLED', 'Đã hủy'],
+  ['REFUNDED', 'Đã hoàn tiền'],
+];
+
+function serviceOrderStatusLabel(status) {
+  const map = {
+    ORDERED: 'Chờ thu tiền',
+    PAID: 'Đã thu tiền',
+    IN_PROGRESS: 'Đang thực hiện',
+    COMPLETED: 'Đã có kết quả',
+    CANCELLED: 'Đã hủy',
+  };
+  return map[String(status || '').toUpperCase()] || String(status || '');
+}
+
 export function renderCashierDashboard(state) {
   const cash = state.cashier;
   const items = cash.invoices || [];
@@ -272,7 +301,7 @@ export function renderCashierDashboard(state) {
   return /* HTML */ `${pageHeader(
     'QUẦY THU NGÂN',
     'Quản lý hóa đơn & thanh toán',
-    'Thu trước CLS, áp BHYT/giảm trừ, quyết toán CASH / VietQR / POS, xuất PDF Unicode & bản in nhiệt 42 cột.',
+    'Thu trước cận lâm sàng, áp bảo hiểm hoặc giảm trừ, thanh toán Tiền mặt · VietQR · Thẻ và in hóa đơn.',
     actionButton('Làm mới danh sách', 'refresh-cashier-invoices', {
       iconName: 'refresh-cw',
       variant: 'secondary',
@@ -280,18 +309,18 @@ export function renderCashierDashboard(state) {
   )}
     <div class="stats-grid">
       ${stat('Tổng hóa đơn', String(pagination.total || items.length), 'receipt-text')}
-      ${stat('Chờ quyết toán (trang)', String(pendingCount), 'clock-3', 'amber')}
-      ${stat('Đã thanh toán (trang)', String(paidCount), 'check-circle-2', 'green')}
-      ${stat('Đã thu trên trang', money(totalPageAmount), 'wallet', 'blue')}
+      ${stat('Chờ thanh toán', String(pendingCount), 'clock-3', 'amber')}
+      ${stat('Đã thanh toán', String(paidCount), 'check-circle-2', 'green')}
+      ${stat('Tổng tiền đã thu', money(totalPageAmount), 'wallet', 'blue')}
     </div>
 
     <div class="filter-bar">
       <div class="field">
-        <label for="cashierKeyword">Từ khóa (Mã HĐ / Mã BN / SĐT / Mã PKB)</label>
+        <label for="cashierKeyword">Tìm kiếm hóa đơn</label>
         <input
           id="cashierKeyword"
           class="form-input"
-          placeholder="Nhập mã hóa đơn, tên BN, SĐT, PKB..."
+          placeholder="Nhập mã hóa đơn, tên bệnh nhân, số điện thoại..."
           value="${escapeHtml(filters.keyword)}"
           data-change-action="cashier-filter-change"
           data-filter="keyword"
@@ -306,12 +335,10 @@ export function renderCashierDashboard(state) {
           data-filter="status"
         >
           <option value="">Tất cả trạng thái</option>
-          ${['PENDING', 'PAID', 'PARTIALLY_PAID', 'CANCELLED', 'REFUNDED']
-            .map(
-              s =>
-                `<option value="${s}" ${filters.status === s ? 'selected' : ''}>${escapeHtml(s)}</option>`,
-            )
-            .join('')}
+          ${INVOICE_STATUS_OPTIONS.map(
+            ([code, label]) =>
+              `<option value="${code}" ${filters.status === code ? 'selected' : ''}>${escapeHtml(label)}</option>`,
+          ).join('')}
         </select>
       </div>
     </div>
@@ -322,7 +349,7 @@ export function renderCashierDashboard(state) {
           ? `<p class="muted">Đang tải danh sách hóa đơn...</p>`
           : items.length
             ? table(
-                ['Số hóa đơn', 'Bệnh nhân', 'Bác sĩ / Lịch hẹn', 'Tổng tiền / Đã thu trước', 'Trạng thái', 'Thao tác'],
+                ['Số hóa đơn', 'Bệnh nhân', 'Bác sĩ & Mã hẹn', 'Tổng tiền & Thu trước', 'Trạng thái', 'Thao tác'],
                 items
                   .map(inv => {
                     const patient = inv.patient || {};
@@ -343,7 +370,7 @@ export function renderCashierDashboard(state) {
                       </td>
                       <td class="numeric">
                         <strong>${escapeHtml(money(inv.totalAmount))}</strong>
-                        <small>Thu trước CLS: ${escapeHtml(money(inv.prepaidAmount || 0))}</small>
+                        <small>Đã thu trước: ${escapeHtml(money(inv.prepaidAmount || 0))}</small>
                       </td>
                       <td>
                         ${statusBadge(inv.status)}
@@ -358,10 +385,14 @@ export function renderCashierDashboard(state) {
                           })}
                           ${
                             isPaid
-                              ? `${iconButton('Tải hóa đơn PDF', 'download-invoice-pdf', 'file-down', {
+                              ? `${actionButton('PDF', 'download-invoice-pdf', {
+                                  iconName: 'file-down',
+                                  variant: 'secondary small',
                                   data: { id: inv.id, code: inv.invoiceNumber },
                                 })}
-                                ${iconButton('In nhiệt 42 cột', 'open-thermal-preview', 'printer', {
+                                ${actionButton('In nhiệt', 'open-thermal-preview', {
+                                  iconName: 'printer',
+                                  variant: 'ghost small',
                                   data: { id: inv.id, code: inv.invoiceNumber },
                                 })}`
                               : ''
@@ -372,7 +403,7 @@ export function renderCashierDashboard(state) {
                   })
                   .join(''),
               )
-            : emptyState('receipt-text', 'Chưa có hóa đơn phù hợp', 'Các hóa đơn phát sinh từ ca khám hoặc thu trước CLS sẽ xuất hiện tại đây.')
+            : emptyState('receipt-text', 'Chưa có hóa đơn phù hợp', 'Các hóa đơn từ ca khám hoặc thu trước cận lâm sàng sẽ hiển thị tại đây.')
       }
       ${paginationBar(pagination, 'page-cashier-invoices')}
     </section>`;
@@ -387,13 +418,22 @@ export function renderCashierInvoice(state) {
     return `${pageHeader(
       'THU NGÂN',
       'Chi tiết hóa đơn',
-      'Chưa chọn hóa đơn.',
+      'Chọn một hóa đơn từ danh sách để thu tiền hoặc in chứng từ.',
       actionButton('Danh sách hóa đơn', 'navigate', {
         iconName: 'arrow-left',
+        variant: 'secondary',
+        data: { view: 'cashier-dashboard', role: 'cashier' },
+      }),
+    )}${emptyState(
+      'receipt-text',
+      'Chưa chọn hóa đơn',
+      'Bấm nút bên dưới để chọn một hóa đơn cần xử lý.',
+      actionButton('Mở danh sách hóa đơn', 'navigate', {
+        iconName: 'receipt-text',
         variant: 'primary',
         data: { view: 'cashier-dashboard', role: 'cashier' },
       }),
-    )}${emptyState('receipt-text', 'Chưa chọn hóa đơn', 'Vui lòng chọn một hóa đơn từ Danh sách hóa đơn.')}`;
+    )}`;
   }
 
   const inv = detail.invoice;
@@ -456,7 +496,7 @@ export function renderCashierInvoice(state) {
       .filter(o => o.status !== 'CANCELLED')
       .map(o => ({
         name: o.serviceName,
-        detail: `${serviceTypeLabel(o.serviceType)} · ${o.status}`,
+        detail: `${serviceTypeLabel(o.serviceType)} · ${serviceOrderStatusLabel(o.status)}`,
         qty: 1,
         unitPrice: Number(o.fee || 0),
         total: Number(o.fee || 0),
@@ -534,9 +574,9 @@ export function renderCashierInvoice(state) {
             ${summaryLine('Tiền khám chuyên khoa', money(summary.consultationFee ?? inv.consultationFee ?? 0))}
             ${summaryLine('Cận lâm sàng', money(summary.serviceFee ?? inv.serviceFee ?? 0))}
             ${summaryLine('Thuốc theo đơn', money(summary.medicineFee ?? inv.medicineFee ?? 0))}
-            ${summaryLine('BHYT chi trả', `-${money(summary.insuranceCovered ?? inv.insuranceCovered ?? 0)}`)}
+            ${summaryLine('Bảo hiểm y tế chi trả', `-${money(summary.insuranceCovered ?? inv.insuranceCovered ?? 0)}`)}
             ${summaryLine('Giảm trừ / Ưu đãi', `-${money(summary.discountAmount ?? inv.discountAmount ?? 0)}`)}
-            ${summaryLine('Đã thu trước CLS (Prepaid)', `-${money(prepaidAmount)}`)}
+            ${summaryLine('Đã thu trước cận lâm sàng', `-${money(prepaidAmount)}`)}
             <div class="summary-line total">
               <dt>${isPaid ? 'Tổng hóa đơn đã quyết toán' : 'Còn phải thu'}</dt>
               <dd>${escapeHtml(money(isPaid ? totalAmount : remainingAmount))}</dd>
@@ -684,17 +724,17 @@ export function renderPharmacistDashboard(state) {
 
   const sseLabel =
     sseStatus === 'connected'
-      ? 'SSE Realtime: Đang kết nối trực tuyến'
+      ? 'Đang kết nối trực tuyến'
       : sseStatus === 'reconnecting'
-        ? 'SSE Realtime: Đang tự kết nối lại...'
+        ? 'Đang tự kết nối lại...'
         : sseStatus === 'error'
-          ? 'SSE Realtime: Ngắt kết nối'
-          : 'SSE Realtime: Đang khởi tạo...';
+          ? 'Tạm ngắt kết nối'
+          : 'Đang kết nối...';
 
   return /* HTML */ `${pageHeader(
     'NHÀ THUỐC ANTÂM CLINIC',
     'Hàng đợi phát thuốc',
-    'Danh sách đơn thuốc đã thanh toán cập nhật tự động realtime qua SSE.',
+    'Đơn thuốc đã thanh toán tự động hiển thị theo thời gian thực.',
     `<span class="live-indicator ${escapeHtml(sseStatus)}" role="status">
       <span class="live-dot"></span><span>${escapeHtml(sseLabel)}</span>
     </span>
@@ -704,19 +744,19 @@ export function renderPharmacistDashboard(state) {
     })}`,
   )}
     <div class="stats-grid">
-      ${stat('Tổng đơn đang hiển thị', String(pagination.total || items.length), 'pill')}
+      ${stat('Tổng đơn thuốc', String(pagination.total || items.length), 'pill')}
       ${stat('Chờ soạn thuốc', String(items.filter(i => i.dispensingStatus === 'READY_TO_PREPARE').length), 'package', 'amber')}
-      ${stat('Đang chuẩn bị / Chờ phát', String(items.filter(i => ['PREPARING', 'READY_TO_DISPENSE'].includes(i.dispensingStatus)).length), 'clock-3', 'blue')}
+      ${stat('Đang chuẩn bị', String(items.filter(i => ['PREPARING', 'READY_TO_DISPENSE'].includes(i.dispensingStatus)).length), 'clock-3', 'blue')}
       ${stat('Đã phát thuốc', String(items.filter(i => i.dispensingStatus === 'DISPENSED').length), 'check-circle-2', 'green')}
     </div>
 
     <div class="filter-bar">
       <div class="field">
-        <label for="pharmKeyword">Tìm kiếm (Mã BN / SĐT / Tên BN / Mã đơn)</label>
+        <label for="pharmKeyword">Tìm kiếm đơn thuốc</label>
         <input
           id="pharmKeyword"
           class="form-input"
-          placeholder="Nhập tên BN, mã BN, SĐT..."
+          placeholder="Nhập tên bệnh nhân, mã đơn hoặc số điện thoại..."
           value="${escapeHtml(filters.keyword)}"
           data-change-action="pharmacy-filter-change"
           data-filter="keyword"
@@ -730,7 +770,7 @@ export function renderPharmacistDashboard(state) {
           data-change-action="pharmacy-filter-change"
           data-filter="status"
         >
-          <option value="">Đang xử lý (Chờ soạn / Đang soạn / Chờ phát)</option>
+          <option value="">Đang xử lý (Chờ soạn &amp; Chờ phát)</option>
           <option value="READY_TO_PREPARE" ${filters.status === 'READY_TO_PREPARE' ? 'selected' : ''}>Chờ soạn thuốc</option>
           <option value="PREPARING" ${filters.status === 'PREPARING' ? 'selected' : ''}>Đang chuẩn bị</option>
           <option value="READY_TO_DISPENSE" ${filters.status === 'READY_TO_DISPENSE' ? 'selected' : ''}>Sẵn sàng phát</option>
@@ -936,7 +976,7 @@ function renderAdminOverviewTab(state) {
             ${stat('Doanh thu thực thu', money(revTotals.net || 0), 'wallet', 'green')}
             ${stat('Tổng lượt lịch hẹn', String(visTotals.total || 0), 'users-round', 'blue')}
             ${stat('Ca đã hoàn tất', String(visTotals.completed || 0), 'clipboard-check', 'amber')}
-            ${stat('Hóa đơn đã thanh toán', String(revTotals.invoices || 0), 'receipt-text', 'rose')}
+            ${stat('Hóa đơn đã thu', String(revTotals.invoices || 0), 'receipt-text', 'rose')}
           </div>
 
           <div class="report-grid">
@@ -975,12 +1015,12 @@ function renderAdminOverviewTab(state) {
             </section>
 
             <section class="surface">
-              <div class="section-heading"><h2>Top chẩn đoán ICD-10 &amp; cơ cấu doanh thu</h2></div>
+              <div class="section-heading"><h2>Cơ cấu doanh thu &amp; Chẩn đoán</h2></div>
               <dl class="summary-list" style="margin-bottom:16px;">
                 ${summaryLine('Khám chuyên khoa', money(revTotals.consultation || 0))}
                 ${summaryLine('Cận lâm sàng', money(revTotals.services || 0))}
                 ${summaryLine('Thuốc theo đơn', money(revTotals.medicine || 0))}
-                ${summaryLine('BHYT & Giảm trừ', money(Number(revTotals.insurance || 0) + Number(revTotals.discount || 0)))}
+                ${summaryLine('Bảo hiểm & Giảm trừ', money(Number(revTotals.insurance || 0) + Number(revTotals.discount || 0)))}
               </dl>
               ${
                 diagItems.length
@@ -1011,7 +1051,7 @@ function renderAdminOverviewTab(state) {
             ${
               doctorItems.length
                 ? table(
-                    ['Bác sĩ', 'Chuyên khoa', 'Ca hoàn tất', 'Bệnh nhân', 'Hóa đơn PAID', 'Doanh thu thực'],
+                    ['Bác sĩ', 'Chuyên khoa', 'Ca hoàn tất', 'Bệnh nhân', 'Hóa đơn đã thu', 'Doanh thu thực'],
                     doctorItems
                       .map(
                         d => `<tr>
@@ -1121,8 +1161,8 @@ function renderAdminSchedulesTab(state) {
   return /* HTML */ `<section class="card-surface">
       <div class="section-heading wrap">
         <div>
-          <h2>Mở ca trực &amp; chia slot cho bác sĩ</h2>
-          <p class="muted small">Chọn bác sĩ và khung giờ ca làm việc để tạo các slot khám.</p>
+          <h2>Mở ca trực &amp; chia khung giờ cho bác sĩ</h2>
+          <p class="muted">Chọn bác sĩ và khung giờ làm việc để tạo lịch khám.</p>
         </div>
       </div>
       <div class="filter-bar">
@@ -1173,20 +1213,20 @@ function renderAdminSchedulesTab(state) {
                   <input id="admEnd" name="shiftEndTime" type="time" class="form-input" value="11:30" required />
                 </div>
                 <div class="field">
-                  <label for="admDur">Thời lượng slot (phút)</label>
+                  <label for="admDur">Thời lượng mỗi khung giờ</label>
                   <select id="admDur" name="slotDurationMinutes" class="form-input">
                     ${[15, 20, 30, 45, 60]
-                      .map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} phút</option>`)
+                      .map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} phút / lượt</option>`)
                       .join('')}
                   </select>
                 </div>
                 <div class="field">
-                  <label for="admMax">Số BN / slot</label>
+                  <label for="admMax">Số bệnh nhân tối đa mỗi khung giờ</label>
                   <input id="admMax" name="maxPatientsPerSlot" type="number" min="1" max="30" class="form-input" value="3" required />
                 </div>
               </div>
               <div class="actions">
-                <button type="submit" class="btn btn-primary">${icon('calendar-plus')}<span>Tạo ca &amp; chia slot</span></button>
+                <button type="submit" class="btn btn-primary">${icon('calendar-plus')}<span>Tạo ca &amp; chia khung giờ</span></button>
               </div>
             </form>`
           : ''
@@ -1194,7 +1234,7 @@ function renderAdminSchedulesTab(state) {
     </section>
 
     <section class="surface">
-      <div class="section-heading"><h2>Slot đã mở ngày ${escapeHtml(formatDate(filterDate))}</h2></div>
+      <div class="section-heading"><h2>Khung giờ đã mở ngày ${escapeHtml(formatDate(filterDate))}</h2></div>
       ${
         filtered.length
           ? `<div class="schedule-slot-grid">
@@ -1204,15 +1244,15 @@ function renderAdminSchedulesTab(state) {
                   const max = Number(slot.maxPatients || 1);
                   return `<article class="slot-chip">
                     <div class="slot-chip-header">
-                      <strong>${escapeHtml(formatTime(slot.startTime))} - ${escapeHtml(formatTime(slot.endTime))}</strong>
-                      ${badge(`${booked}/${max}`, booked >= max ? 'warning' : 'success')}
+                      <strong>${escapeHtml(formatTime(slot.startTime))} – ${escapeHtml(formatTime(slot.endTime))}</strong>
+                      ${badge(`${booked}/${max} chỗ`, booked >= max ? 'warning' : 'success')}
                     </div>
                     <p class="muted small">${escapeHtml(slot.roomNumber || 'Phòng khám')}</p>
                     ${
                       booked === 0
-                        ? actionButton('Xóa slot', 'admin-delete-schedule', {
+                        ? actionButton('Xóa khung giờ', 'admin-delete-schedule', {
                             iconName: 'trash-2',
-                            variant: 'ghost small',
+                            variant: 'danger-ghost small',
                             data: { id: slot.id },
                           })
                         : `<span class="small muted">Đã có người đặt</span>`
@@ -1234,11 +1274,11 @@ function renderAdminServicesTab(state) {
     <div class="section-heading wrap">
       <div>
         <h2>Danh mục Dịch vụ Cận Lâm Sàng</h2>
-        <p class="muted small">Thêm mới, cập nhật đơn giá hoặc ngừng áp dụng dịch vụ kỹ thuật.</p>
+        <p class="muted">Thêm mới, cập nhật đơn giá hoặc ngừng áp dụng dịch vụ kỹ thuật.</p>
       </div>
       <div class="actions">
         ${actionButton('Làm mới', 'refresh-admin-services', { iconName: 'refresh-cw', variant: 'secondary' })}
-        ${actionButton('Thêm dịch vụ CLS', 'open-add-service-modal', { iconName: 'plus' })}
+        ${actionButton('Thêm dịch vụ', 'open-add-service-modal', { iconName: 'plus' })}
       </div>
     </div>
     ${
@@ -1246,12 +1286,12 @@ function renderAdminServicesTab(state) {
         ? `<p class="muted">Đang tải danh mục dịch vụ...</p>`
         : items.length
           ? table(
-              ['Mã DV', 'Tên dịch vụ', 'Nhóm', 'Đơn giá', 'Trạng thái', 'Thao tác'],
+              ['Mã dịch vụ', 'Tên dịch vụ', 'Nhóm', 'Đơn giá', 'Trạng thái', 'Thao tác'],
               items
                 .map(
                   s => `<tr>
-                    <td><strong>${escapeHtml(s.code)}</strong></td>
-                    <td><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.department || 'Phòng CLS')}</small></td>
+                    <td class="code-cell"><strong>${escapeHtml(s.code)}</strong></td>
+                    <td><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.department || 'Phòng cận lâm sàng')}</small></td>
                     <td>${escapeHtml(serviceTypeLabel(s.serviceType))}</td>
                     <td class="numeric"><strong>${escapeHtml(money(s.price))}</strong><small>/${escapeHtml(s.unit || 'Lần')}</small></td>
                     <td>${statusBadge(String(s.isActive !== false).toUpperCase())}</td>
@@ -1264,7 +1304,9 @@ function renderAdminServicesTab(state) {
                         })}
                         ${
                           s.isActive !== false
-                            ? iconButton('Ngừng dịch vụ', 'delete-admin-service', 'trash-2', {
+                            ? actionButton('Ngừng', 'delete-admin-service', {
+                                iconName: 'trash-2',
+                                variant: 'danger-ghost small',
                                 data: { id: s.id },
                               })
                             : ''
@@ -1275,7 +1317,7 @@ function renderAdminServicesTab(state) {
                 )
                 .join(''),
             )
-          : emptyState('microscope', 'Chưa có dịch vụ CLS', 'Bấm Thêm dịch vụ CLS để tạo mới.')
+          : emptyState('microscope', 'Chưa có dịch vụ cận lâm sàng', 'Bấm Thêm dịch vụ để tạo mới.')
     }
     ${paginationBar(pagination, 'page-admin-services')}
   </section>`;
@@ -1289,7 +1331,7 @@ function renderAdminMedicinesTab(state) {
     <div class="section-heading wrap">
       <div>
         <h2>Danh mục Kho thuốc</h2>
-        <p class="muted small">Quản lý danh mục thuốc, hoạt chất, đơn giá bán lẻ và trạng thái cấp phát.</p>
+        <p class="muted">Quản lý danh mục thuốc, hoạt chất, đơn giá bán lẻ và trạng thái cấp phát.</p>
       </div>
       <div class="actions">
         ${actionButton('Làm mới', 'refresh-admin-medicines', { iconName: 'refresh-cw', variant: 'secondary' })}
@@ -1301,11 +1343,11 @@ function renderAdminMedicinesTab(state) {
         ? `<p class="muted">Đang tải danh mục thuốc...</p>`
         : items.length
           ? table(
-              ['Mã thuốc', 'Tên thuốc / Hoạt chất', 'Đơn vị / Quy cách', 'Đơn giá', 'Trạng thái', 'Thao tác'],
+              ['Mã thuốc', 'Tên thuốc & Hoạt chất', 'Đơn vị & Quy cách', 'Đơn giá', 'Trạng thái', 'Thao tác'],
               items
                 .map(
                   m => `<tr>
-                    <td><strong>${escapeHtml(m.code)}</strong></td>
+                    <td class="code-cell"><strong>${escapeHtml(m.code)}</strong></td>
                     <td><strong>${escapeHtml(m.name)}</strong><small>${escapeHtml(m.activeIngredient || '')}</small></td>
                     <td>${escapeHtml(m.unit)}<small>${escapeHtml(m.packaging || m.dosageForm || '')}</small></td>
                     <td class="numeric"><strong>${escapeHtml(money(m.unitPrice))}</strong></td>

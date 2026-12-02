@@ -210,13 +210,19 @@ export function formatTime(timeStr) {
 }
 
 export function initialsOf(name) {
-  const parts = String(name || 'AT')
+  const cleaned = String(name || 'AT')
+    .replace(
+      /^(?:PGS\.?TS\.?|TS\.?BS\.?|ThS\.?BS\.?|BS\.?CKII\.?|BS\.?CKI\.?|BS\.?|Bệnh\s*nhân|Tiếp\s*tân|Lễ\s*tân|Thu\s*ngân|Dược\s*sĩ|Kỹ\s*thuật\s*viên)\s+/iu,
+      '',
+    )
+    .trim();
+  const parts = (cleaned || String(name || 'AT'))
     .trim()
     .split(/\s+/)
     .filter(Boolean);
   if (parts.length === 0) return 'AT';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[parts.length - 1][0] || ''}${parts[0][0] || ''}`.toUpperCase();
+  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
 }
 
 export function genderLabel(g) {
@@ -262,20 +268,23 @@ export function pageHeader(eyebrow, title, subtitle, actions = '') {
 }
 
 export function stat(label, value, iconName, tone = 'blue') {
+  const valStr = String(value ?? '');
+  const isLongText = valStr.length > 8;
   return /* HTML */ `<div class="stat">
     <span class="stat-icon tone-${tone}">${icon(iconName)}</span>
     <div>
-      <span class="muted small">${escapeHtml(label)}</span>
-      <strong>${escapeHtml(value)}</strong>
+      <span class="stat-label">${escapeHtml(label)}</span>
+      <strong class="${isLongText ? 'stat-value-text' : ''}">${escapeHtml(valStr)}</strong>
     </div>
   </div>`;
 }
 
-export function emptyState(iconName, title, text) {
+export function emptyState(iconName, title, text, actionHtml = '') {
   return /* HTML */ `<div class="empty-state">
     ${icon(iconName)}
     <h3>${escapeHtml(title)}</h3>
     <p class="muted">${escapeHtml(text)}</p>
+    ${actionHtml ? `<div class="empty-state-action">${actionHtml}</div>` : ''}
   </div>`;
 }
 
@@ -465,11 +474,31 @@ export function enhancePresentation(appState, onClinicalRestore) {
   document.title = `${pageTitle ? `${pageTitle} | ` : ''}AnTâm Clinic`;
 }
 
+const MAX_VISIBLE_TOASTS = 3;
+
 export function showToast(message, type = 'info') {
   const container = document.getElementById('toastContainer') || createToastContainer();
+  const cleanMessage = String(message || '')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '')
+    .trim();
+  if (!cleanMessage) return;
+
+  // Deduplicate identical active toast messages to avoid visual clutter
+  const existing = Array.from(container.children).find(
+    el => el.dataset.toastKey === `${type}:${cleanMessage}`,
+  );
+  if (existing) existing.remove();
+
+  // Keep at most MAX_VISIBLE_TOASTS on screen at once
+  while (container.children.length >= MAX_VISIBLE_TOASTS) {
+    container.firstElementChild?.remove();
+  }
+
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
+  toast.dataset.toastKey = `${type}:${cleanMessage}`;
   const symbol = document.createElement('span');
+  symbol.className = 'toast-icon';
   symbol.innerHTML = icon(
     type === 'success'
       ? 'circle-check'
@@ -480,15 +509,34 @@ export function showToast(message, type = 'info') {
           : 'info',
   );
   const text = document.createElement('span');
-  text.textContent = String(message || '')
-    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '')
-    .trim();
-  toast.append(symbol, text);
+  text.className = 'toast-text';
+  text.textContent = cleanMessage;
+
+  const dismiss = () => {
+    if (!toast.isConnected) return;
+    toast.classList.add('toast-leaving');
+    setTimeout(() => toast.remove(), 180);
+  };
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'toast-close';
+  closeBtn.setAttribute('aria-label', 'Đóng thông báo');
+  closeBtn.innerHTML = icon('x');
+  closeBtn.addEventListener('click', dismiss);
+
+  toast.append(symbol, text, closeBtn);
   container.appendChild(toast);
   if (typeof window !== 'undefined' && window.lucide) {
     window.lucide.createIcons({ root: toast });
   }
-  setTimeout(() => toast.remove(), 4000);
+
+  const durationMs = type === 'error' || type === 'warning' ? 4200 : 2800;
+  let timer = setTimeout(dismiss, durationMs);
+  toast.addEventListener('mouseenter', () => clearTimeout(timer));
+  toast.addEventListener('mouseleave', () => {
+    timer = setTimeout(dismiss, 1400);
+  });
 }
 
 function createToastContainer() {

@@ -477,9 +477,9 @@ test('GET /service-orders/technician/queue returns 200 with priority ordering, p
     createdAt: new Date('2026-11-28T00:30:00.000Z'),
   });
 
-  // Page 1 (limit=2): default statuses PAID & ORDERED, sorted PAID first then createdAt ASC
+  // Page 1 (limit=2): default statuses PAID, IN_PROGRESS & ORDERED, sorted PAID -> IN_PROGRESS -> ORDERED then createdAt ASC
   const page1 = await ok('/service-orders/technician/queue?page=1&limit=2', actors.TECHNICIAN);
-  assert.deepEqual(page1.pagination, { total: 3, page: 1, limit: 2, totalPages: 2 });
+  assert.deepEqual(page1.pagination, { total: 4, page: 1, limit: 2, totalPages: 2 });
   assert.deepEqual(
     page1.queue.map((o) => o.orderId),
     [paidEarlier.id, paidLater.id],
@@ -487,12 +487,12 @@ test('GET /service-orders/technician/queue returns 200 with priority ordering, p
   assert.equal(page1.queue[0].patient.fullName, 'Benh Nhan Catalog');
   assert.equal(page1.queue[0].doctor.roomNumber, 'P101');
 
-  // Page 2 (limit=2): remaining ORDERED item
+  // Page 2 (limit=2): remaining IN_PROGRESS then ORDERED items
   const page2 = await ok('/service-orders/technician/queue?page=2&limit=2', actors.TECHNICIAN);
-  assert.deepEqual(page2.pagination, { total: 3, page: 2, limit: 2, totalPages: 2 });
+  assert.deepEqual(page2.pagination, { total: 4, page: 2, limit: 2, totalPages: 2 });
   assert.deepEqual(
     page2.queue.map((o) => o.orderId),
-    [orderedOld.id],
+    [inProgress.id, orderedOld.id],
   );
 
   // Explicit status filters
@@ -524,7 +524,7 @@ test('GET /service-orders/technician/queue returns 200 with priority ordering, p
     `/service-orders/technician/queue?search=${encodeURIComponent('Benh Nhan Catalog')}`,
     actors.TECHNICIAN,
   );
-  assert.equal(searchPatient.pagination.total, 3);
+  assert.equal(searchPatient.pagination.total, 4);
 
   // RBAC: PATIENT -> 403
   assert.equal((await request('/service-orders/technician/queue', actors.PATIENT)).status, 403);
@@ -533,7 +533,7 @@ test('GET /service-orders/technician/queue returns 200 with priority ordering, p
 test('GET /service-orders/technician/queue handles VN-timezone date filter, combined filters, and escaped LIKE wildcards', async () => {
   // Existing 2026-11-28 items should return 200 with date=2026-11-28
   const nov28 = await ok('/service-orders/technician/queue?date=2026-11-28', actors.TECHNICIAN);
-  assert.equal(nov28.pagination.total, 3);
+  assert.equal(nov28.pagination.total, 4);
 
   // Invalid date -> 422 (never 500)
   assert.equal(

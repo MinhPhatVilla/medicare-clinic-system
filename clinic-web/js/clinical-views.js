@@ -53,7 +53,7 @@ export function renderDoctorDashboard(state) {
   );
 
   const actions =
-    actionButton('Lịch trực & Slot', 'navigate', {
+    actionButton('Lịch trực & Khung giờ', 'navigate', {
       iconName: 'calendar-clock',
       variant: 'secondary',
       data: { view: 'doctor-schedules', role: 'doctor' },
@@ -66,7 +66,7 @@ export function renderDoctorDashboard(state) {
   return /* HTML */ `${pageHeader(
     `${docInfo.roomNumber || 'Phòng khám'} / ${docInfo.specialty || 'Chuyên khoa'}`,
     docInfo.fullName || state.currentUser?.fullName || 'Bác sĩ khám bệnh',
-    `Ngày khám: ${formatDate(selectedDate)} · Hàng đợi khám bệnh trực tiếp từ hệ thống`,
+    `Ngày khám: ${formatDate(selectedDate)} · Danh sách bệnh nhân chờ khám hôm nay.`,
     actions,
   )}
     <div class="stats-grid">
@@ -77,7 +77,7 @@ export function renderDoctorDashboard(state) {
     </div>
 
     <div class="filter-bar">
-      <div class="field">
+      <div class="field filter-field-compact">
         <label for="doctorQueueDate">Ngày khám</label>
         <input
           type="date"
@@ -116,7 +116,7 @@ export function renderDoctorDashboard(state) {
       <div class="section-heading">
         <div>
           <h2 id="clinicalQueueHeading">Hàng đợi khám bệnh</h2>
-          <p class="muted small">Chọn bệnh nhân để mở phiếu khám, chỉ định CLS và kê đơn</p>
+          <p class="muted">Chọn bệnh nhân để mở phiếu khám, chỉ định xét nghiệm và kê đơn thuốc.</p>
         </div>
         ${badge(`${queue.length} ca khám`, 'info')}
       </div>
@@ -125,7 +125,7 @@ export function renderDoctorDashboard(state) {
           ? `<p class="muted">Đang tải hàng đợi khám...</p>`
           : queue.length
             ? table(
-                ['STT', 'Bệnh nhân', 'Giờ hẹn / Check-in', 'Lý do khám', 'Trạng thái', 'Thao tác'],
+                ['Số thứ tự', 'Bệnh nhân', 'Giờ hẹn & Mã phiếu', 'Lý do khám', 'Trạng thái', 'Thao tác'],
                 queue
                   .map((item, idx) => {
                     const p = item.patient || {};
@@ -157,7 +157,7 @@ export function renderDoctorDashboard(state) {
                   })
                   .join(''),
               )
-            : emptyState('users', 'Chưa có bệnh nhân trong hàng đợi', 'Chưa có bệnh nhân check-in vào ngày đã chọn.')
+            : emptyState('users', 'Chưa có bệnh nhân trong hàng đợi', 'Chưa có bệnh nhân được tiếp nhận vào ngày đã chọn.')
       }
     </section>`;
 }
@@ -171,7 +171,7 @@ export function renderDoctorSchedules(state) {
 
   return /* HTML */ `${pageHeader(
     'LỊCH TRỰC BÁC SĨ',
-    'Quản lý ca trực & chia slot',
+    'Quản lý ca trực & khung giờ khám',
     `${docInfo.fullName || state.currentUser?.fullName || 'Bác sĩ'} · ${docInfo.specialty || ''}`,
     actionButton('Quay lại hàng đợi', 'navigate', {
       iconName: 'arrow-left',
@@ -182,8 +182,8 @@ export function renderDoctorSchedules(state) {
     <section class="card-surface">
       <div class="section-heading">
         <div>
-          <h2>Mở ca làm việc &amp; tự động chia khung giờ (Slot)</h2>
-          <p class="muted small">Hệ thống tự chia các khung giờ liên tiếp và cập nhật ngay lên trang đặt lịch bệnh nhân.</p>
+          <h2>Mở ca làm việc mới</h2>
+          <p class="muted">Hệ thống tự chia các khung giờ liên tiếp để bệnh nhân chọn đặt lịch ngay.</p>
         </div>
       </div>
       <form class="stack" data-submit-action="doctor-bulk-schedule">
@@ -205,7 +205,7 @@ export function renderDoctorSchedules(state) {
             <input id="docSchedEnd" name="shiftEndTime" type="time" class="form-input" value="11:30" required />
           </div>
           <div class="field">
-            <label for="docSchedDuration">Thời lượng mỗi slot (phút)</label>
+            <label for="docSchedDuration">Thời lượng mỗi khung giờ</label>
             <select id="docSchedDuration" name="slotDurationMinutes" class="form-input">
               ${[15, 20, 30, 45, 60]
                 .map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} phút / lượt</option>`)
@@ -213,12 +213,12 @@ export function renderDoctorSchedules(state) {
             </select>
           </div>
           <div class="field">
-            <label for="docSchedMax">Số bệnh nhân tối đa / slot</label>
+            <label for="docSchedMax">Số bệnh nhân tối đa mỗi khung giờ</label>
             <input id="docSchedMax" name="maxPatientsPerSlot" type="number" min="1" max="30" class="form-input" value="3" required />
           </div>
         </div>
         <div class="actions">
-          <button type="submit" class="btn btn-primary">${icon('calendar-plus')}<span>Tạo ca trực &amp; chia slot</span></button>
+          <button type="submit" class="btn btn-primary">${icon('calendar-plus')}<span>Tạo ca trực &amp; chia khung giờ</span></button>
         </div>
       </form>
     </section>
@@ -227,7 +227,7 @@ export function renderDoctorSchedules(state) {
       <div class="section-heading wrap">
         <div>
           <h2>Danh sách khung giờ đã mở</h2>
-          <p class="muted small">Chỉ có thể xóa các slot chưa có bệnh nhân đặt (booked = 0).</p>
+          <p class="muted">Chỉ xóa được các khung giờ chưa có bệnh nhân đặt.</p>
         </div>
         <div class="row wrap">
           <input
@@ -253,15 +253,15 @@ export function renderDoctorSchedules(state) {
                     const canDelete = booked === 0;
                     return `<article class="slot-chip">
                       <div class="slot-chip-header">
-                        <strong>${escapeHtml(formatTime(slot.startTime))} - ${escapeHtml(formatTime(slot.endTime))}</strong>
+                        <strong>${escapeHtml(formatTime(slot.startTime))} – ${escapeHtml(formatTime(slot.endTime))}</strong>
                         ${badge(`${booked}/${max} chỗ`, booked >= max ? 'warning' : 'success')}
                       </div>
                       <p class="muted small">${escapeHtml(formatDate(slot.workDate))} · ${escapeHtml(slot.roomNumber || 'Phòng khám')}</p>
                       ${
                         canDelete
-                          ? actionButton('Xóa slot', 'delete-doctor-schedule', {
+                          ? actionButton('Xóa khung giờ', 'delete-doctor-schedule', {
                               iconName: 'trash-2',
-                              variant: 'ghost small',
+                              variant: 'danger-ghost small',
                               data: { id: slot.id },
                             })
                           : `<span class="small muted">Đã có lịch đặt</span>`
@@ -284,16 +284,25 @@ export function renderDoctorExamination(state) {
 
   if (!exam) {
     return /* HTML */ `${pageHeader(
-      'KHÁM BỆNH / HỒ SƠ ĐIỆN TỬ',
+      'KHÁM BỆNH',
       'Phiếu khám bệnh',
-      'Chưa có ca khám nào được chọn.',
+      'Chọn một bệnh nhân từ hàng đợi để bắt đầu thăm khám.',
       actionButton('Về hàng đợi khám', 'navigate', {
         iconName: 'arrow-left',
-        variant: 'primary',
+        variant: 'secondary',
         data: { view: 'doctor-dashboard', role: 'doctor' },
       }),
     )}
-      ${emptyState('clipboard-list', 'Chưa chọn bệnh nhân', 'Vui lòng chọn một bệnh nhân từ Hàng đợi khám để bắt đầu thăm khám.')}`;
+      ${emptyState(
+        'clipboard-list',
+        'Chưa chọn bệnh nhân',
+        'Bấm nút bên dưới để chọn bệnh nhân đang chờ khám.',
+        actionButton('Mở hàng đợi khám', 'navigate', {
+          iconName: 'users-round',
+          variant: 'primary',
+          data: { view: 'doctor-dashboard', role: 'doctor' },
+        }),
+      )}`;
   }
 
   const patient = exam.patient || exam.appointment?.patient || {};
@@ -513,7 +522,9 @@ export function renderDoctorExamination(state) {
                             ${statusBadge(order.status)}
                             ${
                               order.status === 'ORDERED' && !isLocked
-                                ? iconButton('Hủy chỉ định', 'cancel-cls-order', 'trash-2', {
+                                ? actionButton('Hủy', 'cancel-cls-order', {
+                                    iconName: 'trash-2',
+                                    variant: 'danger-ghost small',
                                     data: { id: order.id, examId: exam.id },
                                   })
                                 : ''
@@ -603,7 +614,9 @@ export function renderDoctorExamination(state) {
                             ${badge(`${item.quantity} ${item.unit || 'viên'}`, 'info')}
                             ${
                               !isLocked && presDetails.length > 1
-                                ? iconButton('Xóa thuốc khỏi đơn', 'doctor-remove-medicine', 'trash-2', {
+                                ? actionButton('Xóa', 'doctor-remove-medicine', {
+                                    iconName: 'trash-2',
+                                    variant: 'danger-ghost small',
                                     data: { id: item.id || String(idx), index: String(idx), examId: exam.id },
                                   })
                                 : ''
@@ -696,27 +709,27 @@ export function renderTechnicianDashboard(state) {
 
   return /* HTML */ `${pageHeader(
     'CẬN LÂM SÀNG',
-    'Hàng đợi Kỹ thuật viên CLS',
-    'Tiếp nhận chỉ định đã thu tiền và nhập kết quả chi tiết kèm chỉ số tham chiếu.',
+    'Hàng đợi xét nghiệm & cận lâm sàng',
+    'Tiếp nhận phiếu đã thu tiền và nhập kết quả chi tiết kèm chỉ số tham chiếu.',
     actionButton('Làm mới hàng đợi', 'refresh-tech-queue', {
       iconName: 'refresh-cw',
       variant: 'secondary',
     }),
   )}
     <div class="stats-grid">
-      ${stat('Tổng phiếu trong trang', String(items.length), 'microscope')}
-      ${stat('Chờ thực hiện (PAID)', String(items.filter(i => i.status === 'PAID').length), 'clock-3', 'amber')}
+      ${stat('Tổng phiếu', String(items.length), 'microscope')}
+      ${stat('Chờ thực hiện', String(items.filter(i => i.status === 'PAID').length), 'clock-3', 'amber')}
       ${stat('Đang thực hiện', String(items.filter(i => i.status === 'IN_PROGRESS').length), 'activity', 'blue')}
       ${stat('Đã hoàn tất', String(items.filter(i => i.status === 'COMPLETED').length), 'clipboard-check', 'green')}
     </div>
 
     <div class="filter-bar">
       <div class="field">
-        <label for="techSearch">Tìm bệnh nhân / mã phiếu</label>
+        <label for="techSearch">Tìm bệnh nhân hoặc mã phiếu</label>
         <input
           id="techSearch"
           class="form-input"
-          placeholder="Tên BN, mã BN, mã phiếu CLS..."
+          placeholder="Tên, mã BN hoặc mã phiếu..."
           value="${escapeHtml(filters.search)}"
           data-change-action="tech-filter-change"
           data-filter="search"
@@ -747,11 +760,11 @@ export function renderTechnicianDashboard(state) {
           data-change-action="tech-filter-change"
           data-filter="status"
         >
-          <option value="" ${filters.status === '' ? 'selected' : ''}>Mặc định (PAID &amp; ORDERED)</option>
-          <option value="PAID" ${filters.status === 'PAID' ? 'selected' : ''}>Đã thu tiền (PAID)</option>
+          <option value="" ${filters.status === '' ? 'selected' : ''}>Mặc định (Đang xử lý)</option>
+          <option value="PAID" ${filters.status === 'PAID' ? 'selected' : ''}>Đã thu tiền</option>
           <option value="IN_PROGRESS" ${filters.status === 'IN_PROGRESS' ? 'selected' : ''}>Đang thực hiện</option>
           <option value="COMPLETED" ${filters.status === 'COMPLETED' ? 'selected' : ''}>Đã có kết quả</option>
-          <option value="ORDERED" ${filters.status === 'ORDERED' ? 'selected' : ''}>Chờ thu tiền (ORDERED)</option>
+          <option value="ORDERED" ${filters.status === 'ORDERED' ? 'selected' : ''}>Chờ thu tiền</option>
         </select>
       </div>
       <div class="field">
@@ -827,7 +840,7 @@ export function renderTechnicianDashboard(state) {
                   })
                   .join(''),
               )
-            : emptyState('microscope', 'Không có chỉ định CLS phù hợp', 'Các chỉ định cận lâm sàng chờ thực hiện sẽ hiển thị tại đây.')
+            : emptyState('microscope', 'Chưa có phiếu cận lâm sàng', 'Các chỉ định xét nghiệm hoặc chẩn đoán hình ảnh chờ thực hiện sẽ hiển thị tại đây.')
       }
       ${paginationBar(pagination, 'page-tech-queue')}
     </section>`;

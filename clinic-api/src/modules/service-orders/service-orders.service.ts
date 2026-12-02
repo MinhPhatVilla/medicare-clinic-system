@@ -529,12 +529,16 @@ export class ServiceOrdersService {
       .leftJoin('order.examination', 'examination')
       .leftJoin('examination.patient', 'patient');
 
-    // Lọc theo trạng thái (mặc định lấy PAID và ORDERED đang chờ thực hiện)
+    // Lọc theo trạng thái (mặc định lấy PAID, IN_PROGRESS và ORDERED đang xử lý/chờ thực hiện)
     if (query.status) {
       baseQb.andWhere('order.status = :status', { status: query.status });
     } else {
       baseQb.andWhere('order.status IN (:...statuses)', {
-        statuses: [ServiceOrderStatus.PAID, ServiceOrderStatus.ORDERED],
+        statuses: [
+          ServiceOrderStatus.PAID,
+          ServiceOrderStatus.IN_PROGRESS,
+          ServiceOrderStatus.ORDERED,
+        ],
       });
     }
 

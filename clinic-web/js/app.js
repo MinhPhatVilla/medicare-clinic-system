@@ -500,14 +500,17 @@ async function loadReceptionistAppointments() {
 
 async function loadReceptionistPatients() {
   AppState.loading.receptionistPatients = true;
+  if (AppState.currentView === 'receptionist-patients' && AppState.receptionist.patients.length === 0) {
+    render();
+  }
   try {
-    const resp = await apiRequest('/patients', {
-      query: {
-        search: AppState.receptionist.patientSearch.trim(),
-        page: AppState.receptionist.patientPage,
-        limit: 10,
-      },
-    });
+    const query = {
+      page: AppState.receptionist.patientPage,
+      limit: 10,
+    };
+    const keyword = AppState.receptionist.patientSearch.trim();
+    if (keyword) query.search = keyword;
+    const resp = await apiRequest('/patients', { query });
     const norm = normalizePaginated(resp);
     AppState.receptionist.patients = norm.items;
     AppState.receptionist.patientsPagination = norm.pagination;
@@ -2091,6 +2094,32 @@ function setupEventDelegation() {
       case 'set-auth-mode':
         setAuthMode(el.dataset.mode);
         break;
+      case 'toggle-password-visibility': {
+        const input = document.getElementById(el.dataset.target || '');
+        if (input) {
+          const showing = input.type === 'text';
+          input.type = showing ? 'password' : 'text';
+          el.setAttribute('aria-pressed', showing ? 'false' : 'true');
+          el.setAttribute('aria-label', showing ? 'Hiện mật khẩu' : 'Ẩn mật khẩu');
+          el.innerHTML = `<i data-lucide="${showing ? 'eye' : 'eye-off'}" aria-hidden="true"></i><span>${showing ? 'Hiện' : 'Ẩn'}</span>`;
+          if (typeof window !== 'undefined' && window.lucide) {
+            window.lucide.createIcons({ root: el });
+          }
+          input.focus();
+        }
+        break;
+      }
+      case 'fill-demo-account': {
+        const emailInput = document.getElementById('loginEmail');
+        const passInput = document.getElementById('loginPass');
+        const errEl = document.getElementById('authError');
+        if (emailInput) emailInput.value = el.dataset.email || '';
+        if (passInput) passInput.value = el.dataset.pass || '';
+        if (errEl) errEl.textContent = '';
+        showToast(`Đã điền tài khoản ${el.querySelector('strong')?.textContent || 'mẫu'}. Bấm Đăng nhập để tiếp tục.`, 'info');
+        document.querySelector('#authForm button[type="submit"]')?.focus();
+        break;
+      }
       case 'logout':
         handleLogout();
         break;

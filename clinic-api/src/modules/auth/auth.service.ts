@@ -128,7 +128,7 @@ export class AuthService {
         .setLock('pessimistic_write')
         .getOne();
       if (!user || !user.isActive || !(await bcrypt.compare(dto.password, user.password))) {
-        throw new UnauthorizedError('Email hoac mat khau khong chinh xac');
+        throw new UnauthorizedError('Email hoặc mật khẩu không chính xác.');
       }
       const session = await this.issueSession(manager, user);
       const profile = await manager.findOneOrFail(User, {

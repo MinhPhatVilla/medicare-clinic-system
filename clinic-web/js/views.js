@@ -42,8 +42,8 @@ export function renderLanding(state) {
     <div class="contact-strip">
       <div class="container">
         <span>${icon('map-pin')} Lã Xuân Oai, TP Thủ Đức</span>
-        <span>${icon('clock-3')} Thứ 2 - Chủ nhật: 07:30 - 20:00</span>
-        <a href="tel:19006868">${icon('phone')} Hotline <strong>1900 6868</strong></a>
+        <span>${icon('clock-3')} Mở cửa: 07:30 – 20:00 (Thứ 2 – Chủ nhật)</span>
+        <a href="tel:19006868">${icon('phone')} Gọi đặt lịch: <strong>1900 6868</strong></a>
       </div>
     </div>
     <header class="site-header" id="navbar">
@@ -52,18 +52,26 @@ export function renderLanding(state) {
         <nav class="public-nav" id="publicNav" aria-label="Điều hướng chính">
           <a href="#specialties" data-action="close-nav">Chuyên khoa</a>
           <a href="#doctors" data-action="close-nav">Bác sĩ</a>
-          <a href="#workflow" data-action="close-nav">Quy trình khám</a>
+          <a href="#workflow" data-action="close-nav">Cách đặt lịch</a>
           <a href="#contact" data-action="close-nav">Liên hệ</a>
         </nav>
         <div class="nav-actions">
-          ${actionButton(
-            state.currentUser ? 'Không gian làm việc' : 'Lịch hẹn của tôi',
-            'open-workspace-or-appointments',
-            {
-              iconName: state.currentUser ? 'layout-dashboard' : 'calendar-days',
-              variant: 'secondary nav-appointment',
-            },
-          )}
+          ${
+            state.currentUser
+              ? actionButton('Không gian làm việc', 'open-workspace-or-appointments', {
+                  iconName: 'layout-dashboard',
+                  variant: 'primary nav-appointment',
+                })
+              : `${actionButton('Đăng nhập', 'navigate', {
+                  iconName: 'log-in',
+                  variant: 'secondary nav-login',
+                  data: { view: 'login' },
+                })}
+                ${actionButton('Đặt lịch ngay', 'quick-start-booking', {
+                  iconName: 'calendar-plus',
+                  variant: 'primary nav-book-now',
+                })}`
+          }
           <button
             type="button"
             id="publicMenuButton"
@@ -82,7 +90,7 @@ export function renderLanding(state) {
       <section class="hero">
         <img
           class="hero-photo"
-          src="assets/consultation.jpg"
+          src="assets/consultation.jpg?v=vn"
           alt="Bác sĩ AnTâm Clinic tư vấn sức khỏe cho bệnh nhân"
           width="1920"
           height="1280"
@@ -94,18 +102,21 @@ export function renderLanding(state) {
             <p class="eyebrow">PHÒNG KHÁM ĐA KHOA ANTÂM CLINIC</p>
             <h1>Đặt lịch khám bệnh</h1>
             <p class="hero-subtitle">
-              An tâm chăm sóc.<br />
-              Chủ động mỗi ngày.
+              An tâm chăm sóc. Chủ động mỗi ngày.
             </p>
             <p class="hero-description">
-              Chọn bác sĩ và khung giờ trống thực tế phù hợp với bạn.<br />
-              AnTâm Clinic đồng hành cùng sức khỏe của cả gia đình.
+              Chọn bác sĩ và giờ khám phù hợp chỉ trong 1 phút.
             </p>
-            ${actionButton('Đặt lịch khám ngay', 'quick-start-booking', {
-              iconName: 'calendar-plus',
-              variant: 'primary large',
-            })}
-            <p class="hero-note">${icon('clock-3')} Đặt hẹn trực tuyến, nhận phiếu khám QR tức thì</p>
+            <div class="hero-actions">
+              ${actionButton('Đặt lịch khám ngay', 'quick-start-booking', {
+                iconName: 'calendar-plus',
+                variant: 'primary large',
+              })}
+              <a class="btn btn-secondary large" href="#doctors">
+                ${icon('stethoscope')}<span>Xem đội ngũ bác sĩ</span>
+              </a>
+            </div>
+            <p class="hero-note">${icon('check-circle-2')} Nhận phiếu khám điện tử có mã QR ngay sau khi đặt</p>
           </div>
         </div>
       </section>
@@ -116,21 +127,21 @@ export function renderLanding(state) {
             ${icon('stethoscope')}
             <span>
               <strong>${specialties.length || 0} chuyên khoa</strong>
-              <small>${doctors.length || 0} bác sĩ đang tiếp nhận lịch khám</small>
+              <small>${doctors.length || 0} bác sĩ đang tiếp nhận khám</small>
             </span>
           </div>
           <div>
             ${icon('calendar-check')}
             <span>
-              <strong>Lịch trống thực tế</strong>
-              <small>Cập nhật theo ca trực từng bác sĩ</small>
+              <strong>Giờ khám thực tế</strong>
+              <small>Chọn trực tiếp khung giờ còn trống</small>
             </span>
           </div>
           <div>
             ${icon('clipboard-list')}
             <span>
-              <strong>Hồ sơ &amp; Hóa đơn số</strong>
-              <small>Xem kết quả CLS, đơn thuốc &amp; xuất PDF</small>
+              <strong>Hồ sơ &amp; Đơn thuốc</strong>
+              <small>Xem kết quả khám và in hóa đơn PDF</small>
             </span>
           </div>
         </div>
@@ -140,14 +151,14 @@ export function renderLanding(state) {
         <div class="container">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">CHĂM SÓC ĐÚNG CHUYÊN KHOA</p>
+              <p class="eyebrow">CHUYÊN KHOA KHÁM BỆNH</p>
               <h2>Bạn cần khám chuyên khoa nào?</h2>
             </div>
-            <p class="muted">Lựa chọn chuyên khoa đang hoạt động tại AnTâm Clinic.</p>
+            <p class="muted">Bấm vào chuyên khoa để đặt lịch ngay.</p>
           </div>
           ${
             loading && specialties.length === 0
-              ? `<p class="muted">Đang tải danh sách chuyên khoa từ hệ thống...</p>`
+              ? `<p class="muted">Đang tải danh sách chuyên khoa...</p>`
               : loadError && specialties.length === 0
                 ? `<div class="alert alert-warning">${icon('triangle-alert')}<span>${escapeHtml(loadError)}</span></div>`
                 : specialties.length
@@ -163,7 +174,7 @@ export function renderLanding(state) {
                             <span class="specialty-icon">${icon(specialtyIconFor(s.name))}</span>
                             <span>
                               <strong>${escapeHtml(s.name)}</strong>
-                              <small>${s.count} bác sĩ chuyên khoa</small>
+                              <small>${s.count} bác sĩ phụ trách</small>
                             </span>
                             ${icon('arrow-up-right')}
                           </button>`,
@@ -180,9 +191,9 @@ export function renderLanding(state) {
           <div class="section-heading">
             <div>
               <p class="eyebrow">ĐỘI NGŨ BÁC SĨ</p>
-              <h2>Chuyên môn vững vàng.<br />Chăm sóc tận tâm.</h2>
+              <h2>Bác sĩ tận tâm, giàu kinh nghiệm</h2>
             </div>
-            <p class="muted">Tìm bác sĩ phù hợp và xem lịch khám còn trống.</p>
+            <p class="muted">Chọn bác sĩ phù hợp để xem giờ khám trống.</p>
           </div>
           ${
             doctors.length
@@ -196,12 +207,15 @@ export function renderLanding(state) {
                           ${badge(d.specialty || 'Đa khoa', 'info')}
                         </div>
                         <h3>${escapeHtml(name)}</h3>
-                        <p class="muted small">${escapeHtml(d.qualification || 'Bác sĩ chuyên khoa')}${d.roomNumber ? ` · ${escapeHtml(d.roomNumber)}` : ''}</p>
-                        <p class="doctor-experience">
-                          ${icon('badge-check')} ${Number(d.experienceYears || 0)} năm kinh nghiệm · Phí khám ${escapeHtml(money(d.consultationFee || 0))}
-                        </p>
-                        ${actionButton('Đặt lịch với bác sĩ', 'quick-book-doctor', {
-                          iconName: 'arrow-right',
+                        <p class="doctor-meta">${escapeHtml(d.qualification || 'Bác sĩ chuyên khoa')}${d.roomNumber ? ` · ${escapeHtml(/^phòng/i.test(String(d.roomNumber).trim()) ? d.roomNumber : `Phòng ${d.roomNumber}`)}` : ''}</p>
+                        <div class="doctor-facts">
+                          <span class="doctor-experience">
+                            ${icon('badge-check')} ${Number(d.experienceYears || 0)} năm kinh nghiệm
+                          </span>
+                          <span class="doctor-fee">Phí khám: <strong>${escapeHtml(money(d.consultationFee || 0))}</strong></span>
+                        </div>
+                        ${actionButton('Đặt khám', 'quick-book-doctor', {
+                          iconName: 'calendar-plus',
                           variant: 'secondary',
                           data: { id: d.id },
                         })}
@@ -218,20 +232,20 @@ export function renderLanding(state) {
         <div class="container">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">ĐƠN GIẢN TỪ LẦN HẸN ĐẦU</p>
-              <h2>Một lịch hẹn, bốn bước dễ dàng</h2>
+              <p class="eyebrow">CÁCH ĐẶT LỊCH</p>
+              <h2>4 bước đặt khám đơn giản</h2>
             </div>
           </div>
           <ol class="journey">
             ${[
-              ['stethoscope', 'Chọn chuyên khoa', 'Theo đúng nhu cầu thăm khám của bạn.'],
-              ['user-round-check', 'Chọn bác sĩ', 'Xem kinh nghiệm, phòng khám và chi phí niêm yết.'],
-              ['calendar-days', 'Chọn thời gian', 'Chọn trực tiếp trên các khung giờ còn trống thực tế.'],
-              ['clipboard-check', 'Xác nhận lịch hẹn', 'Nhận mã lịch hẹn PKB và phiếu khám QR điện tử.'],
+              ['stethoscope', 'Chọn chuyên khoa', 'Chọn đúng khoa bạn muốn khám.'],
+              ['user-round-check', 'Chọn bác sĩ', 'Xem kinh nghiệm và phí khám niêm yết.'],
+              ['calendar-days', 'Chọn ngày & giờ', 'Chọn khung giờ còn trống phù hợp.'],
+              ['clipboard-check', 'Nhận phiếu khám', 'Nhận mã hẹn QR để tiếp nhận nhanh.'],
             ]
               .map(
                 ([i, title, text], n) =>
-                  `<li><span class="journey-number">0${n + 1}</span>${icon(i)}<h3>${title}</h3><p class="muted small">${text}</p></li>`,
+                  `<li><span class="journey-number">Bước 0${n + 1}</span>${icon(i)}<h3>${title}</h3><p class="journey-text">${text}</p></li>`,
               )
               .join('')}
           </ol>
@@ -241,13 +255,13 @@ export function renderLanding(state) {
       <section class="contact-section" id="features">
         <div class="container contact-content" id="contact">
           <div>
-            <p class="eyebrow">ANTÂM CLINIC LUÔN SẴN SÀNG</p>
-            <h2>Cần hỗ trợ đặt lịch?</h2>
-            <p class="muted">Liên hệ tổng đài hoặc đến trực tiếp quầy tiếp nhận AnTâm Clinic.</p>
+            <p class="eyebrow">HỖ TRỢ ĐẶT LỊCH QUA ĐIỆN THOẠI</p>
+            <h2>Cần nhân viên hỗ trợ đặt khám?</h2>
+            <p class="contact-desc">Gọi trực tiếp tổng đài AnTâm Clinic để được hướng dẫn nhanh.</p>
           </div>
-          <a class="btn btn-primary large" href="tel:19006868">${icon('phone')} 1900 6868</a>
+          <a class="btn btn-primary large hotline-btn" href="tel:19006868">${icon('phone')} 1900 6868</a>
           <div class="contact-hours">
-            <strong>07:30 - 20:00</strong><span>Thứ 2 đến Chủ nhật</span>
+            <strong>07:30 – 20:00</strong><span>Mở cửa Thứ 2 đến Chủ nhật</span>
           </div>
         </div>
       </section>
@@ -256,80 +270,189 @@ export function renderLanding(state) {
     <footer class="site-footer">
       <div class="container footer-main">
         ${brand()}
-        <p>Lã Xuân Oai, TP Thủ Đức · Hotline 1900 6868</p>
+        <p>Lã Xuân Oai, TP Thủ Đức · Tổng đài 1900 6868</p>
         <button type="button" class="text-button" data-action="navigate" data-view="login">
-          ${icon('log-in')} ${state.currentUser ? 'Tài khoản khác' : 'Đăng nhập'}
+          ${icon('log-in')} ${state.currentUser ? 'Đổi tài khoản' : 'Đăng nhập nhân viên / bệnh nhân'}
         </button>
       </div>
       <div class="container footer-bottom">
-        <span>© 2026 AnTâm Clinic. Chăm sóc sức khỏe, từ sự tận tâm.</span>
+        <span>© 2026 AnTâm Clinic. Chăm sóc sức khỏe tận tâm.</span>
         <span>Hệ thống đặt lịch &amp; quản lý phòng khám trực tuyến</span>
       </div>
     </footer>
   </div>`;
 }
 
+const LOCAL_DEMO_ACCOUNTS = [
+  { label: 'Bệnh nhân', email: 'patient@medicare.vn', pass: 'Patient@123' },
+  { label: 'Lễ tân', email: 'receptionist@medicare.vn', pass: 'Recept@123' },
+  { label: 'Bác sĩ', email: 'doctor.nguyen@medicare.vn', pass: 'Doctor@123' },
+  { label: 'KTV CLS', email: 'technician@medicare.vn', pass: 'Tech@123' },
+  { label: 'Thu ngân', email: 'cashier@medicare.vn', pass: 'Cashier@123' },
+  { label: 'Dược sĩ', email: 'pharmacist@medicare.vn', pass: 'Pharma@123' },
+  { label: 'Quản trị viên', email: 'admin@medicare.vn', pass: 'Admin@123' },
+  { label: 'Quản lý', email: 'manager@medicare.vn', pass: 'Manager@123' },
+];
+
+function isLocalDemoHost() {
+  return (
+    typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  );
+}
+
 export function renderLogin(state) {
   const registering = state.authMode === 'register';
+  const showDemoBox = !registering && isLocalDemoHost();
   return /* HTML */ `<div class="login-page">
     <header class="container login-header">
       ${brand()}
       ${actionButton('Trang chủ', 'navigate', {
         iconName: 'arrow-left',
-        variant: 'ghost',
+        variant: 'secondary',
         data: { view: 'landing' },
       })}
     </header>
     <main id="main-content" class="login-main">
       <div class="login-heading">
-        <p class="eyebrow">ANTÂM CLINIC</p>
-        <h1>${registering ? 'Đăng ký tài khoản' : 'Chào mừng bạn trở lại'}</h1>
-        <p class="muted">${registering ? 'Tài khoản dành cho người bệnh đặt lịch và theo dõi hồ sơ.' : 'Đăng nhập vào hệ thống AnTâm Clinic bằng tài khoản của bạn.'}</p>
+        <p class="eyebrow">PHÒNG KHÁM ANTÂM CLINIC</p>
+        <h1>${registering ? 'Tạo tài khoản mới' : 'Đăng nhập'}</h1>
+        <p class="muted">
+          ${registering
+            ? 'Điền thông tin để đặt lịch và xem hồ sơ khám.'
+            : 'Nhập email và mật khẩu để vào hệ thống.'}
+        </p>
       </div>
       <form id="authForm" class="login-form" data-submit-action="auth-submit">
         ${
           registering
-            ? '<div class="field"><label for="fullName">Họ và tên</label><input class="form-input" id="fullName" name="fullName" autocomplete="name" required minlength="2" maxlength="100"></div>'
+            ? `<div class="field">
+                <label for="fullName">Họ và tên</label>
+                <input
+                  class="form-input"
+                  id="fullName"
+                  name="fullName"
+                  placeholder="Ví dụ: Nguyễn Văn An"
+                  autocomplete="name"
+                  required
+                  minlength="2"
+                  maxlength="100"
+                >
+              </div>`
             : ''
         }
         <div class="field">
           <label for="loginEmail">Email</label>
-          <input class="form-input" id="loginEmail" name="email" type="email" required maxlength="100" autocomplete="username">
+          <input
+            class="form-input"
+            id="loginEmail"
+            name="email"
+            type="email"
+            placeholder="Ví dụ: ten@email.com"
+            required
+            maxlength="100"
+            autocomplete="username"
+          >
         </div>
         <div class="field">
           <label for="loginPass">Mật khẩu</label>
-          <input class="form-input" id="loginPass" name="password" type="password" required ${
-            registering
-              ? 'minlength="6" maxlength="50" aria-describedby="passwordHelp"'
-              : ''
-          } autocomplete="${registering ? 'new-password' : 'current-password'}">
+          <div class="password-field">
+            <input
+              class="form-input"
+              id="loginPass"
+              name="password"
+              type="password"
+              placeholder="Nhập mật khẩu của bạn"
+              required
+              ${registering ? 'minlength="6" maxlength="50" aria-describedby="passwordHelp"' : ''}
+              autocomplete="${registering ? 'new-password' : 'current-password'}"
+            >
+            <button
+              type="button"
+              class="password-toggle"
+              data-action="toggle-password-visibility"
+              data-target="loginPass"
+              aria-label="Hiện mật khẩu"
+              aria-pressed="false"
+            >
+              ${icon('eye')}<span>Hiện</span>
+            </button>
+          </div>
           ${
             registering
-              ? '<small id="passwordHelp" class="muted">6–50 ký tự, gồm chữ hoa, chữ thường và chữ số.</small>'
+              ? '<small id="passwordHelp" class="field-help">Từ 6 ký tự, có chữ hoa, chữ thường và chữ số.</small>'
               : ''
           }
         </div>
         ${
           registering
-            ? '<div class="field"><label for="confirmation">Nhập lại mật khẩu</label><input class="form-input" id="confirmation" name="confirmation" type="password" required maxlength="50" autocomplete="new-password"></div>'
+            ? `<div class="field">
+                <label for="confirmation">Nhập lại mật khẩu</label>
+                <div class="password-field">
+                  <input
+                    class="form-input"
+                    id="confirmation"
+                    name="confirmation"
+                    type="password"
+                    placeholder="Gõ lại mật khẩu ở trên"
+                    required
+                    maxlength="50"
+                    autocomplete="new-password"
+                  >
+                  <button
+                    type="button"
+                    class="password-toggle"
+                    data-action="toggle-password-visibility"
+                    data-target="confirmation"
+                    aria-label="Hiện mật khẩu xác nhận"
+                    aria-pressed="false"
+                  >
+                    ${icon('eye')}<span>Hiện</span>
+                  </button>
+                </div>
+              </div>`
             : ''
         }
-        <p id="authError" role="alert"></p>
+        <p id="authError" class="auth-error" role="alert"></p>
         <button class="btn btn-primary large full-width" type="submit">
           ${icon(registering ? 'user-plus' : 'log-in')}
           <span>${registering ? 'Tạo tài khoản' : 'Đăng nhập'}</span>
         </button>
-        <button
-          class="text-button"
-          type="button"
-          data-action="set-auth-mode"
-          data-mode="${registering ? 'login' : 'register'}"
-        >
-          ${registering ? 'Đã có tài khoản? Đăng nhập' : 'Chưa có tài khoản? Đăng ký'}
-        </button>
+        <div class="auth-switch">
+          <span>${registering ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}</span>
+          <button
+            class="auth-switch-btn"
+            type="button"
+            data-action="set-auth-mode"
+            data-mode="${registering ? 'login' : 'register'}"
+          >
+            ${registering ? 'Đăng nhập ngay' : 'Đăng ký ngay'}
+          </button>
+        </div>
       </form>
+      ${
+        showDemoBox
+          ? `<details class="demo-accounts">
+              <summary>${icon('key-round')} Tài khoản dùng thử 7 vai trò (chỉ hiện khi demo local)</summary>
+              <div class="demo-account-grid">
+                ${LOCAL_DEMO_ACCOUNTS.map(
+                  acc => `<button
+                    type="button"
+                    class="demo-account-btn"
+                    data-action="fill-demo-account"
+                    data-email="${escapeHtml(acc.email)}"
+                    data-pass="${escapeHtml(acc.pass)}"
+                  >
+                    <strong>${escapeHtml(acc.label)}</strong>
+                    <span>${escapeHtml(acc.email)}</span>
+                  </button>`,
+                ).join('')}
+              </div>
+            </details>`
+          : ''
+      }
     </main>
-    <footer class="login-footer muted small">AnTâm Clinic · Chăm sóc sức khỏe, từ sự tận tâm</footer>
+    <footer class="login-footer muted">AnTâm Clinic · Hotline hỗ trợ: <a href="tel:19006868"><strong>1900 6868</strong></a></footer>
   </div>`;
 }
 
@@ -349,7 +472,7 @@ function renderSidebar(state, role) {
     doctor: [
       ['doctor-dashboard', 'Hàng đợi khám', 'users-round'],
       ['doctor-examination', 'Phiếu khám bệnh', 'clipboard-list'],
-      ['doctor-schedules', 'Lịch trực & Slot', 'calendar-clock'],
+      ['doctor-schedules', 'Lịch trực & Khung giờ', 'calendar-clock'],
     ],
     technician: [['technician-dashboard', 'Hàng đợi CLS', 'microscope']],
     cashier: [
@@ -369,6 +492,7 @@ function renderSidebar(state, role) {
   const userName = state.currentUser?.fullName || 'Người dùng';
   const roleLabel = ROLE_LABELS[state.currentUser?.role] || 'Nhân sự phòng khám';
   const initials = initialsOf(userName);
+  const isPatient = role === 'patient';
 
   return /* HTML */ `<aside class="sidebar" id="sidebar" aria-label="Menu không gian làm việc">
     <div class="sidebar-brand">
@@ -382,7 +506,7 @@ function renderSidebar(state, role) {
         ${icon('x')}
       </button>
     </div>
-    <p class="sidebar-label">KHÔNG GIAN LÀM VIỆC</p>
+    <p class="sidebar-label">${isPatient ? 'DANH MỤC CỦA BẠN' : 'KHÔNG GIAN LÀM VIỆC'}</p>
     <nav class="sidebar-nav">
       ${(menus[role] || [])
         .map(
@@ -401,15 +525,20 @@ function renderSidebar(state, role) {
     </nav>
     <div class="sidebar-support">
       ${icon('headset')}
-      <span>Hỗ trợ nội bộ<a href="tel:19006868">1900 6868</a></span>
+      <span>${isPatient ? 'Tổng đài hỗ trợ' : 'Hỗ trợ nội bộ'}<a href="tel:19006868">1900 6868</a></span>
     </div>
-    <div class="sidebar-user">
-      <span class="avatar">${escapeHtml(initials)}</span>
-      <div>
-        <strong>${escapeHtml(userName)}</strong>
-        <span>${escapeHtml(roleLabel)}</span>
+    <div class="sidebar-user-block">
+      <div class="sidebar-user">
+        <span class="avatar">${escapeHtml(initials)}</span>
+        <div>
+          <strong>${escapeHtml(userName)}</strong>
+          <span>${escapeHtml(roleLabel)}</span>
+        </div>
       </div>
-      ${iconButton('Đăng xuất', 'logout', 'log-out')}
+      ${actionButton('Đăng xuất', 'logout', {
+        iconName: 'log-out',
+        variant: 'secondary small full-width sidebar-logout',
+      })}
     </div>
   </aside>`;
 }
@@ -434,19 +563,26 @@ export function renderDashboardLayout(state, role, content) {
             ${icon('menu')}
           </button>
           <span class="workspace-label">
-            AnTâm Clinic <span>/</span> ${escapeHtml(roleLabel)}
+            AnTâm Clinic <span>/</span> <strong>${escapeHtml(roleLabel)}</strong>
           </span>
         </div>
-        <div class="row">
+        <div class="row topbar-actions">
           ${badge(roleLabel, 'info')}
-          ${iconButton('Đổi mật khẩu', 'open-change-password', 'key-round')}
-          ${iconButton('Về trang chủ', 'navigate', 'house', { data: { view: 'landing' } })}
+          ${actionButton('Đổi mật khẩu', 'open-change-password', {
+            iconName: 'key-round',
+            variant: 'secondary small topbar-action-btn',
+          })}
+          ${actionButton('Trang chủ', 'navigate', {
+            iconName: 'house',
+            variant: 'secondary small topbar-action-btn',
+            data: { view: 'landing' },
+          })}
         </div>
       </header>
       <main class="workspace-main" id="main-content">${content}</main>
       <footer class="workspace-footer">
         <span>AnTâm Clinic · Hệ thống phòng khám đa khoa</span>
-        <span>Hotline: 1900 6868</span>
+        <span>Tổng đài hỗ trợ: <strong>1900 6868</strong></span>
       </footer>
     </div>
   </div>`;
@@ -465,20 +601,20 @@ export function renderPatientDashboard(state) {
   return /* HTML */ `${pageHeader(
     'SỨC KHỎE CỦA BẠN',
     `Xin chào, ${state.currentUser?.fullName || 'bạn'}`,
-    `Mã bệnh nhân: ${profile.patientCode || 'Đang cập nhật'} · Theo dõi lịch hẹn và kết quả khám bệnh.`,
+    `Mã bệnh nhân: ${profile.patientCode || 'Đang cập nhật'} · Xem lịch hẹn và kết quả khám bệnh của bạn.`,
     actionButton('Đặt lịch khám', 'quick-start-booking', { iconName: 'calendar-plus' }),
   )}
     <div class="stats-grid">
       ${stat('Lịch hẹn sắp tới', String(upcoming.length), 'calendar-days')}
       ${stat('Lượt khám hoàn tất', String(completed.length), 'clipboard-check', 'green')}
-      ${stat('Nhóm máu', profile.bloodType || 'Chưa cập nhật', 'droplets', 'amber')}
-      ${stat('Dị ứng ghi nhận', profile.allergies || 'Không ghi nhận', 'shield-alert', 'rose')}
+      ${stat('Nhóm máu', profile.bloodType || 'Chưa rõ', 'droplets', 'amber')}
+      ${stat('Dị ứng', profile.allergies || 'Không ghi nhận', 'shield-alert', 'rose')}
     </div>
 
     <section class="surface">
       <div class="section-heading">
-        <h2>Lịch hẹn sắp tới &amp; gần nhất</h2>
-        ${actionButton('Tất cả lịch hẹn', 'navigate', {
+        <h2>Lịch hẹn sắp tới</h2>
+        ${actionButton('Xem tất cả lịch hẹn', 'navigate', {
           iconName: 'arrow-right',
           variant: 'ghost',
           data: { view: 'patient-appointments', role: 'patient' },
@@ -492,7 +628,11 @@ export function renderPatientDashboard(state) {
             : emptyState(
                 'calendar-days',
                 'Chưa có lịch hẹn sắp tới',
-                'Bạn có thể đặt lịch khám mới với bác sĩ chuyên khoa ngay bây giờ.',
+                'Bấm nút bên dưới để chọn bác sĩ và giờ khám phù hợp.',
+                actionButton('Đặt lịch khám ngay', 'quick-start-booking', {
+                  iconName: 'calendar-plus',
+                  variant: 'primary',
+                }),
               )
       }
     </section>
@@ -509,13 +649,13 @@ export function renderPatientDashboard(state) {
                     <span class="history-icon">${icon('clipboard-check')}</span>
                     <div>
                       <strong>${escapeHtml(apt.chiefComplaint || 'Khám chuyên khoa')}</strong>
-                      <p class="muted small">
+                      <p class="muted">
                         ${escapeHtml(apt.doctor?.fullName || apt.doctor?.user?.fullName || 'Bác sĩ')} · ${escapeHtml(apt.doctor?.specialty || '')}
                       </p>
                     </div>
                     <time>${escapeHtml(formatDate(apt.appointmentDate))}</time>
                     ${statusBadge(apt.status)}
-                    ${actionButton('Kết quả', 'view-appointment-result', {
+                    ${actionButton('Xem kết quả', 'view-appointment-result', {
                       iconName: 'file-text',
                       variant: 'secondary small',
                       data: { id: apt.id },
@@ -532,7 +672,8 @@ export function renderPatientDashboard(state) {
 function renderAppointmentCard(apt) {
   const doctorName = apt.doctor?.fullName || apt.doctor?.user?.fullName || 'Bác sĩ AnTâm';
   const specialty = apt.doctor?.specialty || 'Đa khoa';
-  const room = apt.schedule?.roomNumber || apt.doctor?.roomNumber || 'Phòng khám AnTâm';
+  const rawRoom = apt.schedule?.roomNumber || apt.doctor?.roomNumber || 'Phòng khám AnTâm';
+  const room = /^phòng/i.test(String(rawRoom).trim()) ? rawRoom : `Phòng ${rawRoom}`;
   const canModify = ['PENDING', 'CONFIRMED'].includes(apt.status);
   const hasExam = Boolean(apt.examination?.id) || apt.status === 'COMPLETED';
   const hasPaidInvoice = apt.invoice?.id && apt.invoice?.status === 'PAID';
@@ -547,11 +688,11 @@ function renderAppointmentCard(apt) {
     </div>
     <h3>${escapeHtml(doctorName)}</h3>
     <p class="muted">${escapeHtml(specialty)} · ${escapeHtml(room)}</p>
-    <p class="small muted">
-      Mã: <strong>${escapeHtml(apt.bookingCode || apt.id)}</strong>
-      ${apt.priorityNumber ? ` · STT #${String(apt.priorityNumber).padStart(2, '0')}` : ''}
+    <p class="appointment-code">
+      Mã lịch hẹn: <strong>${escapeHtml(apt.bookingCode || apt.id)}</strong>
+      ${apt.priorityNumber ? ` · Số thứ tự #${String(apt.priorityNumber).padStart(2, '0')}` : ''}
     </p>
-    ${apt.chiefComplaint ? `<p class="small">Lý do: ${escapeHtml(apt.chiefComplaint)}</p>` : ''}
+    ${apt.chiefComplaint ? `<p class="appointment-reason">Lý do khám: ${escapeHtml(apt.chiefComplaint)}</p>` : ''}
     <div class="appointment-card-actions">
       ${
         canModify
@@ -565,7 +706,11 @@ function renderAppointmentCard(apt) {
               variant: 'secondary small',
               data: { id: apt.id },
             })}
-            ${iconButton('Hủy lịch hẹn', 'cancel-appointment', 'calendar-x', { data: { id: apt.id } })}`
+            ${actionButton('Hủy lịch', 'cancel-appointment', {
+              iconName: 'calendar-x',
+              variant: 'danger-ghost small',
+              data: { id: apt.id },
+            })}`
           : ''
       }
       ${
@@ -698,24 +843,37 @@ export function renderPatientBooking(state) {
           () => renderBookingStep4(state, selectedDoctor),
         ][step - 1]()}
         <div class="wizard-actions">
-          ${actionButton(step === 1 ? 'Hủy' : 'Quay lại', step === 1 ? 'navigate' : 'booking-prev', {
+          ${actionButton(step === 1 ? 'Quay về' : 'Quay lại', step === 1 ? 'navigate' : 'booking-prev', {
             iconName: 'arrow-left',
             variant: 'secondary',
             data: step === 1 ? { view: 'patient-dashboard', role: 'patient' } : {},
           })}
-          ${actionButton(
-            step === 4
-              ? state.loading.bookingSubmit
-                ? 'Đang gửi...'
-                : 'Xác nhận đặt lịch'
-              : 'Tiếp theo',
-            step === 4 ? 'confirm-booking' : 'booking-next',
-            {
-              iconName: step === 4 ? 'check' : 'arrow-right',
-              variant: 'primary',
-              disabled,
-            },
-          )}
+          <div class="wizard-next-wrap">
+            ${
+              disabled && step < 4
+                ? `<span class="wizard-hint">${
+                    step === 1
+                      ? 'Hãy chọn 1 chuyên khoa để tiếp tục'
+                      : step === 2
+                        ? 'Hãy chọn 1 bác sĩ để tiếp tục'
+                        : 'Chọn khung giờ và nhập lý do khám (tối thiểu 5 ký tự)'
+                  }</span>`
+                : ''
+            }
+            ${actionButton(
+              step === 4
+                ? state.loading.bookingSubmit
+                  ? 'Đang gửi...'
+                  : 'Xác nhận đặt lịch'
+                : 'Tiếp theo',
+              step === 4 ? 'confirm-booking' : 'booking-next',
+              {
+                iconName: step === 4 ? 'check' : 'arrow-right',
+                variant: 'primary',
+                disabled,
+              },
+            )}
+          </div>
         </div>
       </section>
 
@@ -869,7 +1027,7 @@ function renderBookingStep3(state, selectedDoctor) {
                           ${disabled ? 'disabled title="Khung giờ đã kín"' : ''}
                         >
                           <strong>${escapeHtml(timeLabel)}</strong>
-                          <small style="display:block;font-size:10px;">${disabled ? 'Hết chỗ' : `Còn ${remaining} chỗ`}</small>
+                          <small class="slot-remaining">${disabled ? 'Hết chỗ' : `Còn ${remaining} chỗ`}</small>
                         </button>`;
                       })
                       .join('')}
@@ -984,8 +1142,7 @@ export function renderPatientProfile(state) {
   return /* HTML */ `${pageHeader(
     'HỒ SƠ CÁ NHÂN',
     'Hồ sơ sức khỏe',
-    p ? `Mã bệnh nhân: ${p.patientCode}` : 'Thông tin y tế cá nhân của bạn',
-    actionButton('Đổi mật khẩu', 'open-change-password', { iconName: 'key-round', variant: 'secondary' }),
+    p ? `Mã bệnh nhân: ${p.patientCode} · Cập nhật thông tin giúp bác sĩ thăm khám chính xác hơn.` : 'Thông tin sức khỏe cá nhân của bạn.',
   )}
     ${
       state.loading.patientProfile && !p
@@ -994,8 +1151,7 @@ export function renderPatientProfile(state) {
           ? emptyState('user-x', 'Chưa có hồ sơ bệnh nhân', 'Vui lòng làm mới hoặc liên hệ quầy tiếp nhận.')
           : `<form class="card-surface stack" data-submit-action="save-patient-profile" data-id="${escapeHtml(p.id)}">
               <div class="section-heading">
-                <h2>Thông tin hành chính &amp; y tế</h2>
-                ${badge(p.patientCode || 'BN', 'info')}
+                <h2>Thông tin cá nhân</h2>
               </div>
               <div class="form-grid">
                 <div class="field">
@@ -1004,7 +1160,7 @@ export function renderPatientProfile(state) {
                 </div>
                 <div class="field">
                   <label for="pfPhone">Số điện thoại</label>
-                  <input id="pfPhone" name="phone" type="tel" class="form-input" required value="${escapeHtml(p.phone || '')}" placeholder="09xxxxxxxx" />
+                  <input id="pfPhone" name="phone" type="tel" class="form-input" required value="${escapeHtml(p.phone || '')}" placeholder="Ví dụ: 0901234567" />
                 </div>
                 <div class="field">
                   <label for="pfDob">Ngày sinh</label>
@@ -1022,12 +1178,12 @@ export function renderPatientProfile(state) {
                   </select>
                 </div>
                 <div class="field">
-                  <label for="pfIdCard">Số CCCD/CMND</label>
-                  <input id="pfIdCard" name="idCardNumber" class="form-input" maxlength="20" value="${escapeHtml(p.idCardNumber || '')}" placeholder="9 hoặc 12 chữ số" />
+                  <label for="pfIdCard">Số Căn cước (CCCD)</label>
+                  <input id="pfIdCard" name="idCardNumber" class="form-input" maxlength="20" value="${escapeHtml(p.idCardNumber || '')}" placeholder="Nhập 9 hoặc 12 chữ số" />
                 </div>
                 <div class="field">
-                  <label for="pfInsurance">Số thẻ BHYT</label>
-                  <input id="pfInsurance" name="insuranceNumber" class="form-input" maxlength="50" value="${escapeHtml(p.insuranceNumber || '')}" />
+                  <label for="pfInsurance">Số thẻ Bảo hiểm y tế</label>
+                  <input id="pfInsurance" name="insuranceNumber" class="form-input" maxlength="50" value="${escapeHtml(p.insuranceNumber || '')}" placeholder="Không bắt buộc" />
                 </div>
                 <div class="field">
                   <label for="pfBloodType">Nhóm máu</label>
@@ -1035,38 +1191,41 @@ export function renderPatientProfile(state) {
                     ${bloodTypes
                       .map(
                         bt =>
-                          `<option value="${bt}" ${p.bloodType === bt ? 'selected' : ''}>${bt || 'Chưa cập nhật'}</option>`,
+                          `<option value="${bt}" ${p.bloodType === bt ? 'selected' : ''}>${bt || 'Chưa rõ'}</option>`,
                       )
                       .join('')}
                   </select>
                 </div>
                 <div class="field">
-                  <label for="pfAddress">Địa chỉ</label>
+                  <label for="pfAddress">Địa chỉ nhà</label>
                   <input id="pfAddress" name="address" class="form-input" maxlength="255" value="${escapeHtml(p.address || '')}" />
                 </div>
                 <div class="field">
-                  <label for="pfEmergencyName">Người liên hệ khẩn cấp</label>
+                  <label for="pfEmergencyName">Người thân liên hệ khi cần</label>
                   <input id="pfEmergencyName" name="emergencyContactName" class="form-input" maxlength="100" value="${escapeHtml(p.emergencyContactName || '')}" />
                 </div>
                 <div class="field">
-                  <label for="pfEmergencyPhone">SĐT liên hệ khẩn cấp</label>
+                  <label for="pfEmergencyPhone">Số điện thoại người thân</label>
                   <input id="pfEmergencyPhone" name="emergencyContactPhone" type="tel" class="form-input" value="${escapeHtml(p.emergencyContactPhone || '')}" />
                 </div>
               </div>
-              <div class="field">
-                <label for="pfAllergies">Tiền sử dị ứng (thuốc / thực phẩm)</label>
-                <textarea id="pfAllergies" name="allergies" class="form-input" rows="2" maxlength="500">${escapeHtml(p.allergies || '')}</textarea>
+              <div class="section-heading" style="margin-top:8px;">
+                <h2>Thông tin dị ứng &amp; bệnh nền</h2>
               </div>
               <div class="field">
-                <label for="pfChronic">Bệnh mãn tính</label>
-                <textarea id="pfChronic" name="chronicDiseases" class="form-input" rows="2" maxlength="500">${escapeHtml(p.chronicDiseases || '')}</textarea>
+                <label for="pfAllergies">Dị ứng thuốc hoặc thức ăn</label>
+                <textarea id="pfAllergies" name="allergies" class="form-input" rows="2" maxlength="500" placeholder="Ví dụ: Không có, hoặc ghi tên thuốc/thức ăn bị dị ứng">${escapeHtml(p.allergies || '')}</textarea>
               </div>
               <div class="field">
-                <label for="pfHistory">Tiền sử bệnh lý khác</label>
-                <textarea id="pfHistory" name="medicalHistory" class="form-input" rows="2" maxlength="1000">${escapeHtml(p.medicalHistory || '')}</textarea>
+                <label for="pfChronic">Bệnh đang điều trị lâu năm</label>
+                <textarea id="pfChronic" name="chronicDiseases" class="form-input" rows="2" maxlength="500" placeholder="Ví dụ: Huyết áp cao, tiểu đường (nếu có)">${escapeHtml(p.chronicDiseases || '')}</textarea>
+              </div>
+              <div class="field">
+                <label for="pfHistory">Ghi chú sức khỏe khác</label>
+                <textarea id="pfHistory" name="medicalHistory" class="form-input" rows="2" maxlength="1000" placeholder="Thông tin thêm muốn bác sĩ lưu ý">${escapeHtml(p.medicalHistory || '')}</textarea>
               </div>
               <div class="actions">
-                <button type="submit" class="btn btn-primary">${icon('save')}<span>Lưu hồ sơ sức khỏe</span></button>
+                <button type="submit" class="btn btn-primary large">${icon('save')}<span>Lưu hồ sơ sức khỏe</span></button>
               </div>
             </form>`
     }`;
